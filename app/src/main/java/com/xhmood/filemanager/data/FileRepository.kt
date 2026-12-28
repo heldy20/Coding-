@@ -138,6 +138,34 @@ class FileRepository {
         require(file.exists() && file.deleteRecursively()) { "Gagal menghapus file" }
     }
 
+    suspend fun deleteBatch(paths: Set<String>): Int = withContext(Dispatchers.IO) {
+        require(paths.isNotEmpty()) { "Pilih minimal satu file atau folder" }
+        val requested = paths.map { raw ->
+            val file = File(raw)
+            require(file.exists()) { "Item tidak ditemukan: ${file.name}" }
+            require(!isSymbolicLink(file)) { "Penghapusan symbolic link tidak didukung: ${file.name}" }
+            file.canonicalFile
+        }.distinctBy { it.path }
+        val selected = requested.filterNot { candidate ->
+            requested.any { parent ->
+                parent != candidate && parent.isDirectory &&
+                    candidate.path.startsWith(parent.path + File.separator)
+            }
+        }
+        selected.forEach { file ->
+            require(file.parentFile != null) { "Tidak dapat menghapus root penyimpanan" }
+            require(file.parentFile?.canWrite() == true) { "Folder induk tidak dapat ditulis: ${file.parent}" }
+        }
+        var deleted = 0
+        selected.forEach { file ->
+            if (!file.deleteRecursively()) {
+                throw IOException("Terhapus $deleted dari ${selected.size}; gagal menghapus: ${file.name}")
+            }
+            deleted++
+        }
+        deleted
+    }
+
     suspend fun rename(path: String, newName: String) = withContext(Dispatchers.IO) {
         require(newName.isNotBlank() && newName != "." && newName != ".." &&
             !newName.contains('/') && !newName.contains('\\')) {
