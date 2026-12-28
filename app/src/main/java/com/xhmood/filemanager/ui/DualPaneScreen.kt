@@ -889,7 +889,7 @@ private fun StringResourceEditorDialog(
                 val item = selected ?: return@TextButton
                 saving = true
                 scope.launch {
-                    runCatching { BinaryResourceTool.updateEditableResource(apkPath, item.packageName, item.name, value) }
+                    runCatching { BinaryResourceTool.updateEditableResource(apkPath, item.packageName, item.type, item.name, value) }
                         .onSuccess { onSaved(it) }
                         .onFailure { error = it.message ?: "Gagal menyimpan resource"; saving = false }
                 }
