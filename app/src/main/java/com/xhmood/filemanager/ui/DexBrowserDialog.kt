@@ -161,7 +161,26 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             }
                             item { Text("METHOD • ${selectedClass!!.methods.size}", style = MaterialTheme.typography.labelMedium) }
                             items(selectedClass!!.methods) { method ->
-                                Column(Modifier.fillMaxWidth().clickable { selectedMethod = method }.padding(vertical = 5.dp)) {
+                                Column(Modifier.fillMaxWidth().clickable {
+                                    selectedMethod = method.copy(instructions = emptyList())
+                                    busy = true
+                                    scope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                DexExplorer.readMethodInstructions(
+                                                    path,
+                                                    selectedClass!!.dexEntry,
+                                                    selectedClass!!.descriptor,
+                                                    method.name,
+                                                    method.descriptor
+                                                )
+                                            }
+                                        }.onSuccess { instructions ->
+                                            selectedMethod = method.copy(instructions = instructions)
+                                        }.onFailure { error = it.message ?: "Gagal membaca instruksi method" }
+                                        busy = false
+                                    }
+                                }.padding(vertical = 5.dp)) {
                                     Text(".method ${method.name}${method.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                     Text("${method.instructions.size} instruksi", style = MaterialTheme.typography.labelSmall)
                                 }
