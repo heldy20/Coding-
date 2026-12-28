@@ -133,6 +133,7 @@ object BinaryResourceTool {
                     val value = if (entry.isComplex()) {
                         val maps = entry.getResValueMapArray() ?: continue
                         val lines = mutableListOf<String>()
+                        val attributeBag = if (type == "attr") AttributeBag.create(entry) else null
                         val mapIterator = maps.iterator()
                         while (mapIterator.hasNext() && lines.size < 1000) {
                             val map = mapIterator.next()
@@ -141,10 +142,12 @@ object BinaryResourceTool {
                                 "plurals" -> map.getAttributeType()?.name ?: continue
                                 else -> map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
                             }
-                            val decoded = if (type == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
-                                AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
-                            } else {
-                                map.decodeValue() ?: ""
+                            val decoded = when {
+                                type == "attr" && map.getAttributeType() == AttributeType.FORMATS ->
+                                    AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
+                                type == "attr" && attributeBag != null ->
+                                    attributeBag.decodeAttributeValue(map.getData()) ?: map.decodeValue() ?: ""
+                                else -> map.decodeValue() ?: ""
                             }
                             lines += "$key=$decoded"
                         }
