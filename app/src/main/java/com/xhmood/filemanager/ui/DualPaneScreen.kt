@@ -769,7 +769,11 @@ private data class ArchiveBrowserRow(
     val name: String,
     val entryPath: String,
     val isDirectory: Boolean,
-    val size: Long
+    val size: Long,
+    val compressedSize: Long,
+    val crc: Long,
+    val method: Int,
+    val modifiedTime: Long
 )
 
 @Composable
@@ -786,6 +790,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var operationBusy by remember(path) { mutableStateOf(false) }
     var operationError by remember(path) { mutableStateOf<String?>(null) }
     var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
+    var showEntryInfo by remember(path) { mutableStateOf(false) }
 
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -822,9 +827,9 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
             val slash = remainder.indexOf('/')
             val row = if (slash >= 0) {
                 val child = remainder.substring(0, slash)
-                ArchiveBrowserRow(child, prefix + child + "/", true, 0L)
+                ArchiveBrowserRow(child, prefix + child + "/", true, 0L, 0L, 0L, -1, -1L)
             } else {
-                ArchiveBrowserRow(remainder, entry.name, entry.isDirectory, entry.size)
+                ArchiveBrowserRow(remainder, entry.name, entry.isDirectory, entry.size, entry.compressedSize, entry.crc, entry.method, entry.modifiedTime)
             }
             children.putIfAbsent(row.name, row)
         }
@@ -885,6 +890,26 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
             text = {
                 Column {
                     OutlinedTextField(renameValue, { renameValue = it }, label = { Text(if (selectedEntry.isDirectory) "Nama folder baru" else "Nama file baru") }, singleLine = true)
+                    TextButton(onClick = { showEntryInfo = !showEntryInfo }) { Text(if (showEntryInfo) "SEMBUNYIKAN INFO" else "INFO ENTRI") }
+                    if (showEntryInfo) {
+                        val compression = when (selectedEntry.method) {
+                            0 -> "Stored (tanpa kompresi)"
+                            8 -> "Deflate"
+                            -1 -> "Informasi folder turunan tidak tersedia"
+                            else -> "Metode ${selectedEntry.method}"
+                        }
+                        val ratio = if (selectedEntry.size > 0L && selectedEntry.compressedSize >= 0L) {
+                            "%.1f%%".format(java.util.Locale.US, (1.0 - selectedEntry.compressedSize.toDouble() / selectedEntry.size.toDouble()) * 100.0)
+                        } else "Tidak tersedia"
+                        Text("Path: ${selectedEntry.entryPath}", style = MaterialTheme.typography.bodySmall)
+                        Text("Ukuran asli: ${FileSizeFormatter.format(selectedEntry.size)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Ukuran terkompresi: ${FileSizeFormatter.format(selectedEntry.compressedSize)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Penghematan: $ratio", style = MaterialTheme.typography.bodySmall)
+                        Text("CRC-32: ${if (selectedEntry.crc >= 0L) "%08X".format(selectedEntry.crc) else "Tidak tersedia"}", style = MaterialTheme.typography.bodySmall)
+                        Text("Kompresi: $compression", style = MaterialTheme.typography.bodySmall)
+                        val timeText = if (selectedEntry.modifiedTime > 0L) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(selectedEntry.modifiedTime)) else "Tidak tersedia"
+                        Text("Waktu arsip: $timeText", style = MaterialTheme.typography.bodySmall)
+                    }
                     TextButton(enabled = !operationBusy && renameValue.isNotBlank(), onClick = {
                         operationBusy = true
                         scope.launch {
