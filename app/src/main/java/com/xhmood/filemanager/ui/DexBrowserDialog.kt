@@ -68,6 +68,22 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 590.dp)) {
                 Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (selectedDex != null && workspace == null && selectedFile == null) {
+                    val dexPosition = dexEntries.indexOf(selectedDex) + 1
+                    Text("DEX $dexPosition dari ${dexEntries.size}", style = MaterialTheme.typography.labelSmall)
+                    TextButton(
+                        onClick = {
+                            selectedDex = null
+                            dexClasses = emptyList()
+                            selectedClass = null
+                            selectedMethod = null
+                            query = ""
+                            error = null
+                            message = "Pilih DEX lain untuk dibuka."
+                        },
+                        enabled = !busy
+                    ) { Text("GANTI DEX / LIHAT SEMUA DEX") }
+                }
                 when {
                     loading -> Text("Memeriksa file DEX…")
                     error != null -> Text(error ?: "Kesalahan")
