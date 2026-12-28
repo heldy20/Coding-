@@ -36,6 +36,7 @@ import com.xhmood.filemanager.util.ApkSigningTool
 import com.xhmood.filemanager.util.ArchiveEntryInfo
 import com.xhmood.filemanager.util.FileSizeFormatter
 import com.xhmood.filemanager.util.PermissionHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -749,8 +750,6 @@ private fun ArchiveEntryEditorDialog(
         }
     )
 }
-
-@Composable
 
 @Composable
 private fun ApkSigningDialog(
