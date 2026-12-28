@@ -27,8 +27,9 @@ object BinaryResourceTool {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         require(entryPath.endsWith(".xml", ignoreCase = true)) { "Entri bukan file XML" }
         ApkModule.loadApkFile(File(apkPath)).use { module ->
+            if (module.hasTableBlock()) module.getTableBlock(false)
             val document = if (entryPath == "AndroidManifest.xml") {
-                module.androidManifest ?: error("AndroidManifest.xml tidak ditemukan")
+                module.getAndroidManifest() ?: error("AndroidManifest.xml tidak ditemukan")
             } else {
                 module.loadResXmlDocument(entryPath)
             }
@@ -47,8 +48,9 @@ object BinaryResourceTool {
             val output = File(source.parentFile, source.nameWithoutExtension + "_xml_edited.apk")
             ApkModule.loadApkFile(source).use { module ->
                 val isManifest = entryPath == "AndroidManifest.xml"
+                if (module.hasTableBlock()) module.getTableBlock(false)
                 val oldDocument = if (isManifest) {
-                    module.androidManifest ?: error("AndroidManifest.xml tidak ditemukan")
+                    module.getAndroidManifest() ?: error("AndroidManifest.xml tidak ditemukan")
                 } else {
                     module.loadResXmlDocument(entryPath)
                 }
@@ -59,7 +61,7 @@ object BinaryResourceTool {
                 if (isManifest) {
                     val replacement = AndroidManifestBlock()
                     replacement.setApkFile(module)
-                    replacement.setPackageBlock(oldDocument.packageBlock)
+                    replacement.setPackageBlock(oldDocument.getPackageBlock())
                     replacement.parse(parser)
                     module.setManifest(replacement)
                 } else {
@@ -72,8 +74,8 @@ object BinaryResourceTool {
 
                 // A changed archive must not retain stale v1 or v2/v3 signatures.
                 module.setApkSignatureBlock(null)
-                module.inputSources
-                    .map { it.alias }
+                module.getInputSources()
+                    .map { it.getAlias() }
                     .filter { alias ->
                         val upper = alias.uppercase(java.util.Locale.ROOT)
                         upper.startsWith("META-INF/") &&
@@ -92,9 +94,9 @@ object BinaryResourceTool {
     fun inspectResourceTable(apkPath: String): ResourceTableInfo {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         ApkModule.loadApkFile(File(apkPath)).use { module ->
-            val table = module.tableBlock ?: error("resources.arsc tidak ditemukan atau tidak dapat dibaca")
+            val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan atau tidak dapat dibaca")
             var count = 0
-            val iterator = table.resources
+            val iterator = table.getResources()
             while (iterator.hasNext()) {
                 iterator.next()
                 count++
