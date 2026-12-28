@@ -1145,6 +1145,11 @@ private fun StringResourceEditorDialog(
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
                     Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name + " • " + (selected!!.qualifiers.ifBlank { "default" }), style = MaterialTheme.typography.labelSmall)
                     Text("Perubahan hanya diterapkan pada konfigurasi yang ditampilkan di atas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selected!!.type == "array") {
+                        Text("Array: ubah baris indeks=nilai, tambah elemen dengan +nilai, atau hapus elemen dengan -indeks.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (selected!!.type == "plurals") {
+                        Text("Plurals: ubah kategori=nilai, tambah dengan +kategori=nilai, atau hapus dengan -kategori. Kategori: zero, one, two, few, many, other.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type}") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
