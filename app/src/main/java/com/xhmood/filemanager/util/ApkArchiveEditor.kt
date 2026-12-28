@@ -147,10 +147,7 @@ object ApkArchiveEditor {
                             // A modified APK cannot retain its original v1 signature metadata.
                             if (isStaleSignatureEntry(old.name)) continue
                             require(old.name != entryName || !replaced) { "Arsip memiliki nama entri duplikat" }
-                            val fresh = ZipEntry(old.name).apply {
-                                time = old.time
-                                comment = old.comment
-                            }
+                            val fresh = if (old.name == entryName) ZipEntry(old.name).apply { time = old.time; comment = old.comment; method = ZipEntry.DEFLATED } else copiedEntryMetadata(old)
                             out.putNextEntry(fresh)
                             if (old.name == entryName) {
                                 if (replacementFile != null) {
@@ -236,6 +233,76 @@ object ApkArchiveEditor {
             }
             require(!output.exists()) { "File hasil sudah ada" }
             if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK terkompresi")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
+    private fun copiedEntryMetadata(old: ZipEntry, newName: String = old.name): ZipEntry =
+        ZipEntry(newName).apply {
+            time = old.time
+            comment = old.comment
+            when (old.method) {
+                ZipEntry.STORED -> {
+                    method = ZipEntry.STORED
+                    size = old.size
+                    compressedSize = old.size
+                    crc = old.crc
+                }
+                ZipEntry.DEFLATED -> method = ZipEntry.DEFLATED
+                else -> error("Metode kompresi ZIP tidak didukung: ${old.method}")
+            }
+        }
+
+    suspend fun deleteEntries(apkPath: String, entryNames: Set<String>): File = withContext(Dispatchers.IO) {
+        require(entryNames.isNotEmpty()) { "Pilih minimal satu entri" }
+        val normalized = entryNames.map { name ->
+            normalizeEntryName(name, allowDirectory = name.endsWith("/"))
+        }.toSet()
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + "_batch_deleted"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
+        try {
+            ZipFile(source).use { zip ->
+                val all = mutableListOf<ZipEntry>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) all.add(iterator.nextElement())
+                val found = normalized.filter { target -> all.any { it.name == target || (target.endsWith("/") && it.name.startsWith(target)) } }
+                require(found.size == normalized.size) { "Satu atau beberapa entri pilihan tidak ditemukan" }
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    for (old in all) {
+                        if (isStaleSignatureEntry(old.name)) continue
+                        val remove = normalized.any { target -> old.name == target || (target.endsWith("/") && old.name.startsWith(target)) }
+                        if (remove) continue
+                        out.putNextEntry(copiedEntryMetadata(old))
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+            ZipFile(temp).use { verify ->
+                val names = mutableSetOf<String>()
+                val iterator = verify.entries()
+                val buffer = ByteArray(8192)
+                while (iterator.hasMoreElements()) {
+                    val entry = iterator.nextElement()
+                    require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat" }
+                    if (!entry.isDirectory) verify.getInputStream(entry).use { input ->
+                        while (input.read(buffer) != -1) { /* CRC validation */ }
+                    }
+                }
+                require(normalized.none { target -> names.any { it == target || (target.endsWith("/") && it.startsWith(target)) } }) {
+                    "Sebagian entri pilihan masih ada setelah penghapusan"
+                }
+            }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
             output
         } catch (error: Throwable) {
             temp.delete()
@@ -376,7 +443,7 @@ object ApkArchiveEditor {
                             else targetEntryName!!
                         require(outputNames.add(nextName)) { "Nama entri tujuan bentrok: $nextName" }
                         if (matchesSource && (nextName == targetEntryName || folderOperation)) foundTarget = true
-                        val fresh = ZipEntry(nextName).apply { time = old.time; comment = old.comment }
+                        val fresh = copiedEntryMetadata(old, nextName)
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
                         out.closeEntry()
@@ -470,14 +537,14 @@ object ApkArchiveEditor {
                         if (isStaleSignatureEntry(old.name)) continue
                         val isSource = old.name == sourceName || (isFolder && old.name.startsWith(sourceName))
                         if (move && isSource) continue
-                        val fresh = ZipEntry(old.name).apply { time = old.time; comment = old.comment }
+                        val fresh = copiedEntryMetadata(old)
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
                         out.closeEntry()
                     }
                     for (old in matches) {
                         val target = mapping.getValue(old)
-                        val fresh = ZipEntry(target).apply { time = old.time; comment = old.comment }
+                        val fresh = copiedEntryMetadata(old, target)
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
                         out.closeEntry()
