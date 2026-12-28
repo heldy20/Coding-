@@ -101,6 +101,8 @@ object BinaryResourceTool {
                 module.writeApk(output)
             }
             require(output.isFile && output.length() > 0L) { "APK hasil XML tidak terbentuk" }
+            val decodedCheck = decodeXml(output.absolutePath, entryPath)
+            require(decodedCheck.isNotBlank()) { "XML hasil rebuild tidak dapat diverifikasi" }
             output
         }
 
@@ -161,6 +163,14 @@ object BinaryResourceTool {
             module.writeApk(output)
         }
         require(output.isFile && output.length() > 0L) { "APK hasil resource tidak terbentuk" }
+        val verifiedValue = ApkModule.loadApkFile(output).use { checkModule ->
+            val checkTable = checkModule.getTableBlock(false) ?: error("Tabel resource hasil tidak ditemukan")
+            val checkResource = checkTable.getResource(packageName, "string", resourceName)
+                ?: error("String resource hasil tidak ditemukan")
+            val checkValues = checkResource.getStringValues()
+            if (checkValues.hasNext()) checkValues.next() else ""
+        }
+        require(verifiedValue == value) { "Nilai string hasil rebuild tidak cocok dengan perubahan" }
         output
     }
 
