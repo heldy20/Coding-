@@ -283,7 +283,11 @@ object ApkArchiveEditor {
                 require(roots.none { it.endsWith("/") && destination.startsWith(it) }) {
                     "Folder tidak dapat disalin atau dipindahkan ke dalam dirinya sendiri"
                 }
-                require(roots.none { root -> destination + root.trimEnd('/').substringAfterLast('/') + if (root.endsWith("/")) "/" else "" == root }) {
+                require(roots.none { root ->
+                    val leaf = root.trimEnd('/').substringAfterLast('/')
+                    val targetRoot = destination + leaf + (if (root.endsWith("/")) "/" else "")
+                    targetRoot == root
+                }) {
                     "Folder tujuan sama dengan lokasi sumber"
                 }
                 val selected = all.filter { entry ->
