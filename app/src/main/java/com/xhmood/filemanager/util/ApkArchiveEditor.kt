@@ -175,7 +175,8 @@ object ApkArchiveEditor {
     }
 
     suspend fun renameEntry(apkPath: String, entryName: String, newEntryName: String): File = withContext(Dispatchers.IO) {
-        val cleanName = normalizeEntryName(newEntryName)
+        val isDirectory = entryName.endsWith("/")
+        val cleanName = normalizeEntryName(newEntryName, allowDirectory = isDirectory)
         require(cleanName != entryName) { "Nama baru sama dengan nama lama" }
         rebuildArchive(apkPath, entryName, cleanName, null)
     }
@@ -202,19 +203,17 @@ object ApkArchiveEditor {
         output
     }
 
-    private fun normalizeEntryName(name: String): String {
+    private fun normalizeEntryName(name: String, allowDirectory: Boolean = false): String {
         val clean = name.replace('\\', '/').trimStart('/')
-        require(clean.isNotBlank() && !clean.endsWith("/")) { "Nama entri file tidak valid" }
+        require(clean.isNotBlank() && (allowDirectory || !clean.endsWith("/"))) { "Nama entri file tidak valid" }
+        require(!allowDirectory || clean.endsWith("/")) { "Nama folder harus diakhiri '/'" }
         require(clean.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Nama entri mengandung path tidak valid" }
         require(!clean.contains(':')) { "Nama entri tidak boleh mengandung ':'" }
         return clean
     }
 
     private suspend fun rebuildArchive(
-        apkPath: String,
-        sourceEntryName: String?,
-        targetEntryName: String?,
-        addedFile: File?
+        apkPath: String, sourceEntryName: String?, targetEntryName: String?, addedFile: File?
     ): File = withContext(Dispatchers.IO) {
         val source = File(apkPath)
         require(source.isFile) { "APK sumber tidak ditemukan" }
@@ -226,6 +225,7 @@ object ApkArchiveEditor {
         val temp = File(parent, output.name + ".tmp")
         var foundSource = sourceEntryName == null
         var foundTarget = false
+        val outputNames = mutableSetOf<String>()
         try {
             ZipFile(source).use { zip ->
                 ZipOutputStream(FileOutputStream(temp)).use { out ->
@@ -233,26 +233,20 @@ object ApkArchiveEditor {
                     while (entries.hasMoreElements()) {
                         val old = entries.nextElement()
                         if (isStaleSignatureEntry(old.name)) continue
-                        val matchesSource = old.name == sourceEntryName ||
-                            (sourceEntryName?.endsWith("/") == true && old.name.startsWith(sourceEntryName))
-                        if (matchesSource) {
-                            foundSource = true
-                            if (targetEntryName == null) continue
-                        }
-                        val nextName = if (matchesSource) targetEntryName!! else old.name
-                        require(nextName != targetEntryName || !foundTarget) { "Nama entri tujuan sudah ada" }
-                        if (nextName == targetEntryName) foundTarget = true
-                        val fresh = ZipEntry(nextName).apply {
-                            time = old.time
-                            comment = old.comment
-                        }
+                        val folderRename = sourceEntryName?.endsWith("/") == true && targetEntryName?.endsWith("/") == true
+                        val matchesSource = old.name == sourceEntryName || (folderRename && old.name.startsWith(sourceEntryName!!))
+                        if (matchesSource) { foundSource = true; if (targetEntryName == null) continue }
+                        val nextName = if (!matchesSource) old.name else if (folderRename) targetEntryName!! + old.name.removePrefix(sourceEntryName!!) else targetEntryName!!
+                        require(outputNames.add(nextName)) { "Nama entri tujuan bentrok: $nextName" }
+                        if (matchesSource && nextName == targetEntryName) foundTarget = true
+                        val fresh = ZipEntry(nextName).apply { time = old.time; comment = old.comment }
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
                         out.closeEntry()
                     }
                     if (addedFile != null) {
-                        require(!foundTarget) { "Nama entri tujuan sudah ada" }
-                        out.putNextEntry(ZipEntry(targetEntryName!!))
+                        require(outputNames.add(targetEntryName!!)) { "Nama entri tujuan sudah ada" }
+                        out.putNextEntry(ZipEntry(targetEntryName))
                         addedFile.inputStream().use { it.copyTo(out) }
                         out.closeEntry()
                         foundTarget = true
@@ -261,40 +255,26 @@ object ApkArchiveEditor {
             }
             require(foundSource) { "Entri sumber tidak ditemukan" }
             if (targetEntryName != null) require(foundTarget) { "Entri tujuan gagal dibuat" }
-            if (output.exists() && !output.delete()) error("Tidak dapat mengganti hasil arsip sebelumnya")
             if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
             try {
                 ZipFile(output).use { verify ->
                     val names = mutableSetOf<String>()
-                    val resultEntries = verify.entries()
+                    val entries = verify.entries()
                     val buffer = ByteArray(8192)
-                    while (resultEntries.hasMoreElements()) {
-                        val entry = resultEntries.nextElement()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
                         require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
-                        if (!entry.isDirectory) {
-                            // Read each entry completely so ZipFile verifies its CRC and size.
-                            verify.getInputStream(entry).use { input ->
-                                while (input.read(buffer) != -1) {
-                                    // Consuming the stream is the integrity check.
-                                }
-                            }
-                        }
+                        if (!entry.isDirectory) verify.getInputStream(entry).use { input -> while (input.read(buffer) != -1) { /* CRC check */ } }
                     }
                     if (targetEntryName != null) require(targetEntryName in names) { "Entri hasil tidak ditemukan setelah rebuild" }
                     if (sourceEntryName != null && targetEntryName == null) {
-                        val stillExists = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
-                        require(!stillExists) { "Entri yang dihapus masih ada pada hasil" }
+                        val remains = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
+                        require(!remains) { "Entri yang dihapus masih ada pada hasil" }
                     }
                 }
-            } catch (verifyError: Throwable) {
-                output.delete()
-                throw verifyError
-            }
+            } catch (verifyError: Throwable) { output.delete(); throw verifyError }
             output
-        } catch (error: Throwable) {
-            temp.delete()
-            throw error
-        }
+        } catch (error: Throwable) { temp.delete(); throw error }
     }
 
     private fun isStaleSignatureEntry(name: String): Boolean {
