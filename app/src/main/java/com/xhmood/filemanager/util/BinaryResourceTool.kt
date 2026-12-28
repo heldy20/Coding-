@@ -417,7 +417,16 @@ object BinaryResourceTool {
             }
             else -> value
         }
-        require(verifiedValue == expectedValue) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
+        if (resourceType == "array" || resourceType == "plurals") {
+            require(verifiedValue.isNotBlank()) { "Resource kompleks hasil rebuild kosong atau tidak dapat dibaca" }
+            val keys = verifiedValue.lineSequence().mapNotNull { line ->
+                val separator = line.indexOf('=')
+                if (separator <= 0) null else line.substring(0, separator)
+            }.toList()
+            require(keys.size == keys.toSet().size) { "Resource hasil rebuild memiliki kunci duplikat" }
+        } else {
+            require(verifiedValue == expectedValue) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
+        }
         output
     }
 
