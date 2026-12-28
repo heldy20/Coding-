@@ -53,6 +53,13 @@ object DexSmaliTool {
             "Assembly Smali gagal; periksa sintaks dan pesan error"
         }
         require(outputDex.isFile && outputDex.length() >= 112L) { "Hasil assembly bukan DEX yang valid" }
+
+        // Re-open the assembled file with dexlib2 before allowing it to replace an APK entry.
+        val verifiedDex = DexFileFactory.loadDexFile(outputDex, Opcodes.getDefault())
+        val classCount = verifiedDex.classes.count()
+        require(classCount in 1..20000) {
+            "Jumlah class DEX hasil assembly tidak valid atau melebihi batas 20.000"
+        }
         return outputDex
     }
 }
