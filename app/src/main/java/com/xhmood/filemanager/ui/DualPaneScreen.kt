@@ -1,10 +1,15 @@
 package com.xhmood.filemanager.ui
+
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,106 +20,591 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
 import com.xhmood.filemanager.data.FileItem
 import com.xhmood.filemanager.data.FileRepository
+import com.xhmood.filemanager.util.ApkMetadata
+import com.xhmood.filemanager.util.ApkToolkit
+import com.xhmood.filemanager.util.ArchiveEntryInfo
+import com.xhmood.filemanager.util.FileSizeFormatter
 import com.xhmood.filemanager.util.PermissionHelper
 import kotlinx.coroutines.launch
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DualPaneScreen(){
- val context=LocalContext.current
- val repo=remember{FileRepository()}
- val scope=rememberCoroutineScope()
- val home=remember{Environment.getExternalStorageDirectory().absolutePath}
- var lp by remember{mutableStateOf(home)}
- var rp by remember{mutableStateOf(home)}
- var lf by remember{mutableStateOf(emptyList<FileItem>())}
- var rf by remember{mutableStateOf(emptyList<FileItem>())}
- var ls by remember{mutableStateOf(setOf<String>())}
- var rs by remember{mutableStateOf(setOf<String>())}
- var left by remember{mutableStateOf(true)}
- var access by remember{mutableStateOf(PermissionHelper.hasStorageAccess(context))}
- var menu by remember{mutableStateOf(false)}
- var deleting by remember{mutableStateOf(false)}
- var status by remember{mutableStateOf("Siap")}
- val snack=remember{SnackbarHostState()}
- fun refresh(){
-  scope.launch {
-   access=PermissionHelper.hasStorageAccess(context)
-   if(access){
-    runCatching { lf=repo.listFiles(lp); rf=repo.listFiles(rp) }
-     .onFailure { status=it.message ?: "Gagal membaca folder" }
-   }
-  }
- }
- val settings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){refresh()}
- val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){refresh()}
- fun askAccess(){if(Build.VERSION.SDK_INT>=30)settings.launch(PermissionHelper.storageSettingsIntent(context)) else permission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)}
- LaunchedEffect(Unit){refresh()}
- LaunchedEffect(lp,rp,access){if(access){runCatching{lf=repo.listFiles(lp);rf=repo.listFiles(rp)}}}
- fun up(){val p=if(left)lp else rp;File(p).parentFile?.let{if(left)lp=it.absolutePath else rp=it.absolutePath}}
- fun transfer(move:Boolean){
-  val selected=if(left)ls else rs
-  val dest=if(left)rp else lp
-  scope.launch{
-   runCatching{selected.forEach{src->if(move)repo.move(src,File(dest,File(src).name).absolutePath) else repo.copy(src,File(dest,File(src).name).absolutePath)}}
-    .onSuccess{ls=emptySet();rs=emptySet();refresh();status=if(move)"Dipindahkan" else "Disalin"}
-    .onFailure{status=it.message?: "Operasi gagal"}
-   snack.showSnackbar(status)
-  }
- }
- Scaffold(
-  containerColor=MaterialTheme.colorScheme.background,
-  topBar={TopAppBar(
-   title={Column{Text(if(left)lp else rp,maxLines=1,overflow=TextOverflow.Ellipsis);Text("Folder: "+(if(left)lf else rf).count{it.isDirectory}+"  File: "+(if(left)lf else rf).count{!it.isDirectory},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},
-   navigationIcon={IconButton(onClick={menu=true}){Icon(Icons.Default.Menu,"Menu")}},
-   actions={IconButton(onClick={refresh()}){Icon(Icons.Default.Refresh,"Refresh")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Lainnya")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Izin penyimpanan")},onClick={ {menu=false;askAccess()} });DropdownMenuItem(text={Text("Bersihkan pilihan")},onClick={ {menu=false;ls=emptySet();rs=emptySet()} })}}}
-  )},
-  bottomBar={Surface(color=MaterialTheme.colorScheme.surfaceVariant){Row(Modifier.fillMaxWidth().height(54.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){IconButton(onClick={up()}){Icon(Icons.Default.ArrowBack,"Kembali")};IconButton(onClick={up()}){Icon(Icons.Default.ArrowForward,"Maju")};IconButton(onClick={ {status="Gunakan tekan lama untuk memilih file"} }){Icon(Icons.Default.Add,"Tambah")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};IconButton(onClick={up()}){Icon(Icons.Default.ArrowUpward,"Naik")}}}},
-  snackbarHost={SnackbarHost(snack)}
- ){padding->
-  Column(Modifier.fillMaxSize().padding(padding)){
-   if(!access)TextButton(onClick={askAccess()},modifier=Modifier.fillMaxWidth()){Text("IZINKAN AKSES PENYIMPANAN")}
-   Row(Modifier.weight(1f)){
-    Pane("KIRI",lp,lf,ls,left,{left=true},{lp=it;ls=emptySet()},{p->ls=if(p in ls)ls-p else ls+p},Modifier.weight(1f))
-    VerticalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-    Pane("KANAN",rp,rf,rs,!left,{left=false},{rp=it;rs=emptySet()},{p->rs=if(p in rs)rs-p else rs+p},Modifier.weight(1f))
-   }
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-    TextButton(enabled=(if(left)ls else rs).isNotEmpty(),onClick={transfer(false)}){Text("Copy")}
-    TextButton(enabled=(if(left)ls else rs).isNotEmpty(),onClick={transfer(true)}){Text("Move")}
-    TextButton(enabled=(if(left)ls else rs).isNotEmpty(),onClick={deleting=true}){Text("Delete")}
-   }
-  }
- }
- if(deleting)AlertDialog(onDismissRequest={deleting=false},title={Text("Hapus pilihan?")},text={Text("File yang dipilih akan dihapus.")},confirmButton={TextButton(onClick={
-  deleting=false;val chosen=if(left)ls else rs
-  scope.launch{runCatching{chosen.forEach{repo.delete(it)}}.onSuccess{ls=emptySet();rs=emptySet();refresh();status="Dihapus"}.onFailure{status=it.message?: "Gagal"};snack.showSnackbar(status)}
- }){Text("Hapus")}},dismissButton={TextButton(onClick={deleting=false}){Text("Batal")}})
+fun DualPaneScreen() {
+    val context = LocalContext.current
+    val repo = remember { FileRepository() }
+    val scope = rememberCoroutineScope()
+    val home = remember { Environment.getExternalStorageDirectory().absolutePath }
+    var leftPath by remember { mutableStateOf(home) }
+    var rightPath by remember { mutableStateOf(home) }
+    var leftFiles by remember { mutableStateOf(emptyList<FileItem>()) }
+    var rightFiles by remember { mutableStateOf(emptyList<FileItem>()) }
+    var leftSelected by remember { mutableStateOf(setOf<String>()) }
+    var rightSelected by remember { mutableStateOf(setOf<String>()) }
+    var activeLeft by remember { mutableStateOf(true) }
+    var hasAccess by remember { mutableStateOf(PermissionHelper.hasStorageAccess(context)) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
+    var apkInfoPath by remember { mutableStateOf<String?>(null) }
+    var apkToolsPath by remember { mutableStateOf<String?>(null) }
+    var archivePath by remember { mutableStateOf<String?>(null) }
+    var dexStringsPath by remember { mutableStateOf<String?>(null) }
+    var resultTitle by remember { mutableStateOf<String?>(null) }
+    var resultText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Siap") }
+    val snackbar = remember { SnackbarHostState() }
+
+    fun refresh() {
+        scope.launch {
+            hasAccess = PermissionHelper.hasStorageAccess(context)
+            if (hasAccess) {
+                runCatching {
+                    leftFiles = repo.listFiles(leftPath)
+                    rightFiles = repo.listFiles(rightPath)
+                }.onFailure { status = it.message ?: "Gagal membaca folder" }
+            }
+        }
+    }
+
+    val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+
+    fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            settingsLauncher.launch(PermissionHelper.storageSettingsIntent(context))
+        } else {
+            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    fun navigateUp() {
+        val current = if (activeLeft) leftPath else rightPath
+        File(current).parentFile?.let {
+            if (activeLeft) leftPath = it.absolutePath else rightPath = it.absolutePath
+        }
+    }
+
+    fun transfer(move: Boolean) {
+        val selected = if (activeLeft) leftSelected else rightSelected
+        val destination = if (activeLeft) rightPath else leftPath
+        scope.launch {
+            runCatching {
+                selected.forEach { source ->
+                    val target = File(destination, File(source).name).absolutePath
+                    if (move) repo.move(source, target) else repo.copy(source, target)
+                }
+            }.onSuccess {
+                leftSelected = emptySet()
+                rightSelected = emptySet()
+                refresh()
+                status = if (move) "File dipindahkan" else "File disalin"
+            }.onFailure { status = it.message ?: "Operasi gagal" }
+            snackbar.showSnackbar(status)
+        }
+    }
+
+    fun installApk(path: String) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+                val permissionIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + context.packageName)
+                )
+                context.startActivity(permissionIntent)
+                status = "Izinkan pemasangan dari aplikasi ini, lalu tekan INSTALL lagi."
+            } else {
+                val apkUri = FileProvider.getUriForFile(
+                    context,
+                    context.packageName + ".fileprovider",
+                    File(path)
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(installIntent)
+            }
+        }.onFailure {
+            status = "Tidak dapat membuka pemasang APK: " + (it.message ?: "kesalahan")
+            scope.launch { snackbar.showSnackbar(status) }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(leftPath, rightPath, hasAccess) {
+        if (hasAccess) {
+            runCatching {
+                leftFiles = repo.listFiles(leftPath)
+                rightFiles = repo.listFiles(rightPath)
+            }.onFailure { status = it.message ?: "Gagal membaca folder" }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            if (activeLeft) leftPath else rightPath,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Folder: " + (if (activeLeft) leftFiles else rightFiles).count { it.isDirectory } +
+                                "   File: " + (if (activeLeft) leftFiles else rightFiles).count { !it.isDirectory },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.Menu, "Menu") }
+                },
+                actions = {
+                    IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, "Refresh") }
+                    IconButton(onClick = { activeLeft = !activeLeft }) { Icon(Icons.Default.SwapHoriz, "Tukar panel") }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Lainnya") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Izin penyimpanan") },
+                                onClick = { menuOpen = false; requestStorageAccess() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Bersihkan pilihan") },
+                                onClick = { menuOpen = false; leftSelected = emptySet(); rightSelected = emptySet() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Info XHMOOD") },
+                                onClick = {
+                                    menuOpen = false
+                                    resultTitle = "XHMOOD APK Toolkit"
+                                    resultText = "Toolkit lokal untuk memeriksa metadata APK, menjelajahi isi arsip, mengekstrak file, mencari string DEX, dan menghitung SHA-256. Gunakan hanya pada aplikasi yang kamu miliki atau berhak modifikasi."
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(
+                    Modifier.fillMaxWidth().height(54.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowBack, "Kembali") }
+                    IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowForward, "Maju") }
+                    IconButton(onClick = { status = "Tekan lama pada file untuk memilihnya" }) { Icon(Icons.Default.Add, "Tambah") }
+                    IconButton(onClick = { activeLeft = !activeLeft }) { Icon(Icons.Default.SwapHoriz, "Tukar panel") }
+                    IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowUpward, "Naik folder") }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (!hasAccess) {
+                TextButton(onClick = { requestStorageAccess() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("IZINKAN AKSES PENYIMPANAN")
+                }
+            }
+            Row(Modifier.weight(1f)) {
+                FilePane(
+                    title = "KIRI", path = leftPath, files = leftFiles, selected = leftSelected,
+                    active = activeLeft, modifier = Modifier.weight(1f),
+                    activate = { activeLeft = true },
+                    open = { leftPath = it; leftSelected = emptySet() },
+                    toggle = { p -> leftSelected = if (p in leftSelected) leftSelected - p else leftSelected + p },
+                    onOpenApk = { apkInfoPath = it },
+                    onOpenArchive = { archivePath = it }
+                )
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                FilePane(
+                    title = "KANAN", path = rightPath, files = rightFiles, selected = rightSelected,
+                    active = !activeLeft, modifier = Modifier.weight(1f),
+                    activate = { activeLeft = false },
+                    open = { rightPath = it; rightSelected = emptySet() },
+                    toggle = { p -> rightSelected = if (p in rightSelected) rightSelected - p else rightSelected + p },
+                    onOpenApk = { apkInfoPath = it },
+                    onOpenArchive = { archivePath = it }
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(false) }) { Text("Copy") }
+                TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(true) }) { Text("Move") }
+                TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { askDelete = true }) { Text("Delete") }
+            }
+        }
+    }
+
+    if (askDelete) {
+        val chosen = if (activeLeft) leftSelected else rightSelected
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Hapus pilihan?") },
+            text = { Text("Item yang dipilih akan dihapus.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDelete = false
+                    scope.launch {
+                        runCatching { chosen.forEach { repo.delete(it) } }
+                            .onSuccess { leftSelected = emptySet(); rightSelected = emptySet(); refresh(); status = "Item dihapus" }
+                            .onFailure { status = it.message ?: "Gagal menghapus" }
+                        snackbar.showSnackbar(status)
+                    }
+                }) { Text("Hapus") }
+            },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Batal") } }
+        )
+    }
+
+    apkInfoPath?.let { path ->
+        ApkInfoDialog(
+            path = path,
+            onDismiss = { apkInfoPath = null },
+            onFunctions = { apkInfoPath = null; apkToolsPath = path },
+            onView = { apkInfoPath = null; archivePath = path },
+            onInstall = { installApk(path) }
+        )
+    }
+
+    apkToolsPath?.let { path ->
+        ApkFunctionsDialog(
+            path = path,
+            onDismiss = { apkToolsPath = null },
+            onInfo = { apkToolsPath = null; apkInfoPath = path },
+            onBrowse = { apkToolsPath = null; archivePath = path },
+            onExtract = {
+                apkToolsPath = null
+                scope.launch {
+                    val output = File(File(path).parentFile, File(path).nameWithoutExtension + "_extracted")
+                    runCatching { ApkToolkit.extract(path, output.absolutePath) }
+                        .onSuccess { status = "Berhasil mengekstrak " + it + " file ke " + output.name; refresh() }
+                        .onFailure { status = "Ekstraksi gagal: " + (it.message ?: "kesalahan") }
+                    snackbar.showSnackbar(status)
+                }
+            },
+            onStrings = { apkToolsPath = null; dexStringsPath = path },
+            onHash = {
+                apkToolsPath = null
+                scope.launch {
+                    runCatching { ApkToolkit.sha256(path) }
+                        .onSuccess { resultTitle = "SHA-256"; resultText = it }
+                        .onFailure { resultTitle = "Hash gagal"; resultText = it.message ?: "Kesalahan" }
+                }
+            }
+        )
+    }
+
+    archivePath?.let { path ->
+        ArchiveBrowserDialog(path = path, onDismiss = { archivePath = null })
+    }
+
+    dexStringsPath?.let { path ->
+        DexStringsDialog(path = path, onDismiss = { dexStringsPath = null })
+    }
+
+    resultTitle?.let { title ->
+        AlertDialog(
+            onDismissRequest = { resultTitle = null },
+            title = { Text(title) },
+            text = { Text(resultText) },
+            confirmButton = { TextButton(onClick = { resultTitle = null }) { Text("TUTUP") } }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Pane(title:String,path:String,files:List<FileItem>,selected:Set<String>,active:Boolean,activate:()->Unit,open:(String)->Unit,toggle:(String)->Unit,modifier:Modifier=Modifier){
- Column(modifier.fillMaxHeight()){
-  Text(title,Modifier.padding(start=9.dp,top=8.dp),style=MaterialTheme.typography.titleSmall,color=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-  Text(path,Modifier.padding(horizontal=9.dp,vertical=3.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-  Row(Modifier.fillMaxWidth().combinedClickable(onClick={activate()},onLongClick={File(path).parentFile?.let{open(it.absolutePath)}}).padding(9.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.FolderOpen,null);Spacer(Modifier.width(9.dp));Text("..")}
-  HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-  LazyColumn{items(files,key={it.path}){item->
-   val chosen=item.path in selected
-   Row(Modifier.fillMaxWidth().combinedClickable(onClick={activate();if(item.isDirectory&&selected.isEmpty())open(item.path)else toggle(item.path)},onLongClick={activate();toggle(item.path)}).padding(horizontal=9.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-    Icon(if(item.isDirectory)Icons.Default.Folder else Icons.Default.InsertDriveFile,null,tint=if(item.isDirectory)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,modifier=Modifier.size(25.dp))
-    Spacer(Modifier.width(9.dp))
-    Column(Modifier.weight(1f)){Text(item.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium);Text(if(item.isDirectory)"Folder" else item.size.toString()+" B",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-    if(chosen)Icon(Icons.Default.Check,null,tint=MaterialTheme.colorScheme.primary)
-   }
-   HorizontalDivider(color=MaterialTheme.colorScheme.surfaceVariant,thickness=0.5.dp)
-  }}
- }
+private fun FilePane(
+    title: String,
+    path: String,
+    files: List<FileItem>,
+    selected: Set<String>,
+    active: Boolean,
+    activate: () -> Unit,
+    open: (String) -> Unit,
+    toggle: (String) -> Unit,
+    onOpenApk: (String) -> Unit,
+    onOpenArchive: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Column(modifier.fillMaxHeight()) {
+        Text(
+            title,
+            Modifier.padding(start = 9.dp, top = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            path,
+            Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(
+                onClick = { activate(); File(path).parentFile?.let { open(it.absolutePath) } },
+                onLongClick = { activate() }
+            ).padding(9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.FolderOpen, null)
+            Spacer(Modifier.width(9.dp))
+            Text("..")
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LazyColumn {
+            items(files, key = { it.path }) { item ->
+                val chosen = item.path in selected
+                val isApk = !item.isDirectory && item.extension.equals("apk", true)
+                val isArchive = !item.isDirectory && item.extension.lowercase() in listOf("apks", "xapk", "zip")
+                val metadata = remember(item.path, item.lastModified) {
+                    if (isApk) runCatching { ApkToolkit.inspect(context, item.path) }.getOrNull() else null
+                }
+                val appIcon = remember(item.path, item.lastModified) {
+                    if (isApk) runCatching {
+                        val info = context.packageManager.getPackageArchiveInfo(item.path, 0)
+                        val appInfo = info?.applicationInfo
+                        if (appInfo != null) {
+                            appInfo.sourceDir = item.path
+                            appInfo.publicSourceDir = item.path
+                            appInfo.loadIcon(context.packageManager).toBitmap(64, 64).asImageBitmap()
+                        } else null
+                    }.getOrNull() else null
+                }
+                Row(
+                    Modifier.fillMaxWidth().combinedClickable(
+                        onClick = {
+                            activate()
+                            when {
+                                item.isDirectory && selected.isEmpty() -> open(item.path)
+                                isApk -> onOpenApk(item.path)
+                                isArchive -> onOpenArchive(item.path)
+                                else -> toggle(item.path)
+                            }
+                        },
+                        onLongClick = { activate(); toggle(item.path) }
+                    ).padding(horizontal = 9.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (appIcon != null) {
+                        Image(appIcon, contentDescription = metadata?.label ?: item.name, modifier = Modifier.size(34.dp))
+                    } else {
+                        Icon(
+                            if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                            null,
+                            tint = if (item.isDirectory) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(29.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            metadata?.label ?: item.name,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            if (item.isDirectory) "Folder" else FileSizeFormatter.format(item.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApkInfoDialog(
+    path: String,
+    onDismiss: () -> Unit,
+    onFunctions: () -> Unit,
+    onView: () -> Unit,
+    onInstall: () -> Unit
+) {
+    val context = LocalContext.current
+    val metadata = remember(path) { runCatching { ApkToolkit.inspect(context, path) }.getOrNull() }
+    val file = remember(path) { File(path) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(metadata?.label ?: file.name)
+                Text(
+                    metadata?.versionName ?: "APK",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                InfoLine("Nama paket", metadata?.packageName ?: "Tidak terbaca")
+                InfoLine("Kode versi", metadata?.versionCode?.toString() ?: "-")
+                InfoLine("Ukuran file", FileSizeFormatter.format(file.length()))
+                InfoLine("SDK Minimum", metadata?.minSdk?.toString() ?: "-")
+                InfoLine("SDK Target", metadata?.targetSdk?.toString() ?: "-")
+                Text("SHA-256 sertifikat", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    metadata?.signerSha256 ?: "Tidak tersedia",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onFunctions) { Text("FUNGSI") }
+                TextButton(onClick = onView) { Text("MELIHAT") }
+                TextButton(onClick = onInstall) { Text("INSTALL") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+    )
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ApkFunctionsDialog(
+    path: String,
+    onDismiss: () -> Unit,
+    onInfo: () -> Unit,
+    onBrowse: () -> Unit,
+    onExtract: () -> Unit,
+    onStrings: () -> Unit,
+    onHash: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ALAT APK XHMOOD") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp)) {
+                ToolRow("Informasi APK", "Paket, versi, SDK, sertifikat", onInfo)
+                ToolRow("Jelajahi isi APK", "Buka daftar file di dalam arsip", onBrowse)
+                ToolRow("Ekstrak isi APK", "Ekstrak resource dan file ke folder", onExtract)
+                ToolRow("Pencari string DEX", "Cari teks yang tersimpan di classes.dex", onStrings)
+                ToolRow("Hitung SHA-256", "Periksa hash file APK", onHash)
+                Text(
+                    "Alat analisis ini tidak menghapus proteksi, lisensi, atau verifikasi tanda tangan.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+    )
+}
+
+@Composable
+private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit) {
+    var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
+    var error by remember(path) { mutableStateOf<String?>(null) }
+    var loading by remember(path) { mutableStateOf(true) }
+    LaunchedEffect(path) {
+        runCatching { ApkToolkit.listEntries(path) }
+            .onSuccess { entries = it }
+            .onFailure { error = it.message ?: "Arsip tidak dapat dibuka" }
+        loading = false
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ISI APK / ARSIP") },
+        text = {
+            Column {
+                Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    loading -> Text("Membaca isi arsip…")
+                    error != null -> Text(error ?: "Kesalahan")
+                    else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
+                        items(entries, key = { it.name }) { entry ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                Text(entry.name, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    if (entry.isDirectory) "Folder" else FileSizeFormatter.format(entry.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+    )
+}
+
+@Composable
+private fun DexStringsDialog(path: String, onDismiss: () -> Unit) {
+    var strings by remember(path) { mutableStateOf<List<String>>(emptyList()) }
+    var error by remember(path) { mutableStateOf<String?>(null) }
+    var loading by remember(path) { mutableStateOf(true) }
+    LaunchedEffect(path) {
+        runCatching { ApkToolkit.findDexStrings(path) }
+            .onSuccess { strings = it }
+            .onFailure { error = it.message ?: "Pemindaian gagal" }
+        loading = false
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("STRING DEX") },
+        text = {
+            Column {
+                Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    loading -> Text("Memindai DEX…")
+                    error != null -> Text(error ?: "Kesalahan")
+                    strings.isEmpty() -> Text("Tidak ditemukan string yang dapat dibaca.")
+                    else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
+                        items(strings, key = { it }) { value ->
+                            Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+    )
 }
