@@ -310,10 +310,19 @@ object ApkArchiveEditor {
                     while (entries.hasMoreElements()) {
                         val old = entries.nextElement()
                         if (isStaleSignatureEntry(old.name)) continue
-                        val folderRename = sourceEntryName?.endsWith("/") == true && targetEntryName?.endsWith("/") == true
-                        val matchesSource = old.name == sourceEntryName || (folderRename && old.name.startsWith(sourceEntryName!!))
-                        if (matchesSource) { foundSource = true; if (targetEntryName == null) continue }
-                        val nextName = if (!matchesSource) old.name else if (folderRename) targetEntryName!! + old.name.removePrefix(sourceEntryName!!) else targetEntryName!!
+                        // A folder row may be synthetic: ZIP archives often omit explicit directory entries.
+                        // Treat every descendant as part of the folder for both rename and delete.
+                        val sourceIsFolder = sourceEntryName?.endsWith("/") == true
+                        val folderOperation = sourceIsFolder && (targetEntryName == null || targetEntryName.endsWith("/"))
+                        val matchesSource = old.name == sourceEntryName ||
+                            (folderOperation && old.name.startsWith(sourceEntryName!!))
+                        if (matchesSource) {
+                            foundSource = true
+                            if (targetEntryName == null) continue
+                        }
+                        val nextName = if (!matchesSource) old.name
+                            else if (folderOperation) targetEntryName!! + old.name.removePrefix(sourceEntryName!!)
+                            else targetEntryName!!
                         require(outputNames.add(nextName)) { "Nama entri tujuan bentrok: $nextName" }
                         if (matchesSource && (nextName == targetEntryName || folderRename)) foundTarget = true
                         val fresh = ZipEntry(nextName).apply { time = old.time; comment = old.comment }
