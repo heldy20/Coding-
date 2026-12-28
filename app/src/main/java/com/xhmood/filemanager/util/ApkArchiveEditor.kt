@@ -94,10 +94,15 @@ object ApkArchiveEditor {
     suspend fun replaceFileEntry(apkPath: String, entryName: String, replacement: File): File = withContext(Dispatchers.IO) {
         require(replacement.isFile) { "File pengganti tidak ditemukan" }
         require(replacement.length() <= 128L * 1024L * 1024L) { "File pengganti melebihi batas 128 MB" }
-        replaceEntryBytesInternal(apkPath, entryName, replacement.readBytes())
+        replaceEntryBytesInternal(apkPath, entryName, null, replacement)
     }
 
-    private suspend fun replaceEntryBytesInternal(apkPath: String, entryName: String, bytes: ByteArray): File =
+    private suspend fun replaceEntryBytesInternal(
+        apkPath: String,
+        entryName: String,
+        bytes: ByteArray?,
+        replacementFile: File? = null
+    ): File =
         withContext(Dispatchers.IO) {
             val source = File(apkPath)
             require(source.isFile) { "APK sumber tidak ditemukan" }
@@ -119,7 +124,11 @@ object ApkArchiveEditor {
                             }
                             out.putNextEntry(fresh)
                             if (old.name == entryName) {
-                                out.write(bytes)
+                                if (replacementFile != null) {
+                                    replacementFile.inputStream().use { it.copyTo(out) }
+                                } else {
+                                    out.write(requireNotNull(bytes))
+                                }
                                 replaced = true
                             } else if (!old.isDirectory) {
                                 zip.getInputStream(old).use { it.copyTo(out) }
