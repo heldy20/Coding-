@@ -1145,7 +1145,7 @@ private fun StringResourceEditorDialog(
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
                     Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name + " • " + (selected!!.qualifiers.ifBlank { "default" }), style = MaterialTheme.typography.labelSmall)
                     Text("Perubahan hanya diterapkan pada konfigurasi yang ditampilkan di atas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type} default") })
+                    OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type}") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1156,7 +1156,7 @@ private fun StringResourceEditorDialog(
                     when {
                         loading -> Text("Membaca resources.arsc…")
                         error != null -> Text(error ?: "Gagal membaca resource")
-                        resources.isEmpty() -> Text("Tidak ada string, boolean, integer, atau color resource yang dapat diedit.")
+                        resources.isEmpty() -> Text("Tidak ada resource string, bool, integer, color, atau float yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(resources.filter { (typeFilter == "Semua" || it.type == typeFilter) && (it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) || it.qualifiers.contains(query, true)) }, key = { it.resourceId + ":" + it.qualifiers }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
