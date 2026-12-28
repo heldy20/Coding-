@@ -174,6 +174,9 @@ object BinaryResourceTool {
             require(output.isFile && output.length() > 0L) { "APK hasil XML tidak terbentuk" }
             val decodedCheck = decodeXml(output.absolutePath, entryPath)
             require(decodedCheck.isNotBlank()) { "XML hasil rebuild tidak dapat diverifikasi" }
+            // Re-parse the serialized result too; non-empty output alone does not prove
+            // that the rebuilt binary XML is structurally readable.
+            validateXmlText(decodedCheck)
             output
         }
 
