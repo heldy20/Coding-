@@ -900,7 +900,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                         }
                     }) { Text(if (selectedEntry.isDirectory) "GANTI NAMA FOLDER" else "GANTI NAMA FILE") }
                     TextButton(enabled = !operationBusy, onClick = { confirmArchiveDelete = true }) { Text(if (selectedEntry.isDirectory) "HAPUS FOLDER DARI APK" else "HAPUS DARI APK") }
-                    TextButton(enabled = !operationBusy && !selectedEntry.isDirectory, onClick = {
+                    TextButton(enabled = !operationBusy, onClick = {
                         operationBusy = true
                         scope.launch {
                             runCatching {
@@ -910,7 +910,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                                 .onFailure { operationError = it.message ?: "Gagal mengekstrak file" }
                             operationBusy = false
                         }
-                    }) { Text("EKSTRAK FILE") }
+                    }) { Text(if (selectedEntry.isDirectory) "EKSTRAK FOLDER" else "EKSTRAK FILE") }
                     operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             },
