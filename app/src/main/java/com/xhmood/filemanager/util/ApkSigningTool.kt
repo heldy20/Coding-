@@ -26,7 +26,8 @@ object ApkSigningTool {
         require(keyAlias.isNotBlank()) { "Alias sertifikat wajib diisi" }
         outputApk.parentFile?.let { require(it.exists() || it.mkdirs()) { "Folder output tidak dapat dibuat" } }
 
-        val keyStoreType = if (keystoreFile.extension.equals("p12", true) || keystoreFile.extension.equals("pfx", true)) "PKCS12" else "JKS"\n        val keyStore = KeyStore.getInstance(keyStoreType)
+        val keyStoreType = if (keystoreFile.extension.equals("p12", true) || keystoreFile.extension.equals("pfx", true)) "PKCS12" else "JKS"
+        val keyStore = KeyStore.getInstance(keyStoreType)
         FileInputStream(keystoreFile).use { keyStore.load(it, storePassword) }
         val privateKey = keyStore.getKey(keyAlias, keyPassword) as? PrivateKey
             ?: error("Alias tidak berisi private key")
