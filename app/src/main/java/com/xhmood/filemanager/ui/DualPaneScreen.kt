@@ -563,39 +563,77 @@ private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
+private data class ArchiveBrowserRow(
+    val name: String,
+    val entryPath: String,
+    val isDirectory: Boolean,
+    val size: Long
+)
+
 @Composable
 private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onOpenEntry: (String) -> Unit) {
     var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
     var query by remember(path) { mutableStateOf("") }
+    var folder by remember(path) { mutableStateOf("") }
+
+    val rows = remember(entries, folder, query) {
+        val prefix = if (folder.isEmpty()) "" else folder.trimEnd('/') + "/"
+        val children = linkedMapOf<String, ArchiveBrowserRow>()
+        entries.forEach { entry ->
+            if (!entry.name.startsWith(prefix)) return@forEach
+            val remainder = entry.name.removePrefix(prefix).trimEnd('/')
+            if (remainder.isEmpty()) return@forEach
+            val slash = remainder.indexOf('/')
+            val row = if (slash >= 0) {
+                val child = remainder.substring(0, slash)
+                ArchiveBrowserRow(child, prefix + child + "/", true, 0L)
+            } else {
+                ArchiveBrowserRow(remainder, entry.name, entry.isDirectory, entry.size)
+            }
+            children.putIfAbsent(row.name, row)
+        }
+        children.values.filter { it.name.contains(query, true) }
+            .sortedWith(compareBy<ArchiveBrowserRow> { !it.isDirectory }.thenBy { it.name.lowercase() })
+    }
+
     LaunchedEffect(path) {
         runCatching { ApkToolkit.listEntries(path) }
             .onSuccess { entries = it }
             .onFailure { error = it.message ?: "Arsip tidak dapat dibuka" }
         loading = false
     }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("ISI APK / ARSIP") },
         text = {
             Column {
                 Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari file / folder") })
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { folder = folder.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } }, enabled = folder.isNotEmpty()) {
+                        Text("← Naik")
+                    }
+                    Text(folder.ifEmpty { "/" }, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
                     else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
-                        items(entries.filter { it.name.contains(query, true) }, key = { it.name }) { entry ->
+                        items(rows, key = { it.entryPath }) { row ->
                             TextButton(
-                                onClick = { if (!entry.isDirectory) onOpenEntry(entry.name) },
-                                enabled = !entry.isDirectory,
+                                onClick = {
+                                    if (row.isDirectory) folder = row.entryPath
+                                    else onOpenEntry(row.entryPath)
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(entry.name, style = MaterialTheme.typography.bodySmall)
+                                    Text((if (row.isDirectory) "📁 " else "📄 ") + row.name, style = MaterialTheme.typography.bodySmall)
                                     Text(
-                                        if (entry.isDirectory) "Folder" else FileSizeFormatter.format(entry.size) + " • Ketuk untuk membuka editor teks",
+                                        if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
