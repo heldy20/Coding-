@@ -894,6 +894,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                     }) { Text("TERAPKAN") }
                 }
                 Text("0 = cepat/tanpa penghematan • 9 = kompresi maksimum", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
