@@ -620,20 +620,28 @@ private fun ArchiveEntryEditorDialog(
 ) {
     val scope = rememberCoroutineScope()
     var content by remember(apkPath, entryName) { mutableStateOf("") }
+    var hexContent by remember(apkPath, entryName) { mutableStateOf("") }
+    var isHex by remember(apkPath, entryName) { mutableStateOf(false) }
     var loading by remember(apkPath, entryName) { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
-    var binaryPreview by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
+    var preview by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
+
     LaunchedEffect(apkPath, entryName) {
         runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
             .onSuccess { content = it }
             .onFailure {
-                runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
-                    .onSuccess { binaryPreview = it }
-                    .onFailure { error = it.message ?: "File tidak dapat dibuka" }
+                runCatching { ApkArchiveEditor.readHexData(apkPath, entryName) }
+                    .onSuccess { hexContent = it; isHex = true }
+                    .onFailure {
+                        runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
+                            .onSuccess { preview = it }
+                            .onFailure { error = it.message ?: "File tidak dapat dibuka" }
+                    }
             }
         loading = false
     }
+
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(entryName.substringAfterLast('/')) },
@@ -643,17 +651,24 @@ private fun ArchiveEntryEditorDialog(
                 when {
                     loading -> Text("Membuka file…")
                     error != null -> Text(error ?: "File tidak dapat dibuka")
-                    binaryPreview != null -> {
-                        Text("Format biner • mode lihat saja (HEX)", style = MaterialTheme.typography.labelMedium)
+                    preview != null -> {
+                        Text("Pratinjau HEX saja; ukuran file melebihi batas editor.", style = MaterialTheme.typography.labelMedium)
                         val scroll = androidx.compose.foundation.rememberScrollState()
-                        Text(binaryPreview ?: "", modifier = Modifier.heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
+                        Text(preview ?: "", modifier = Modifier.heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
                     }
+                    isHex -> OutlinedTextField(
+                        value = hexContent,
+                        onValueChange = { hexContent = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        label = { Text("HEX bytes (pisahkan dengan spasi)") }
+                    )
                     else -> OutlinedTextField(
                         value = content,
                         onValueChange = { content = it },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp),
                         textStyle = MaterialTheme.typography.bodySmall,
-                        label = { Text("Isi file") }
+                        label = { Text("Isi file UTF-8") }
                     )
                 }
                 if (saving) Text("Menyimpan perubahan ke salinan APK…", style = MaterialTheme.typography.labelSmall)
@@ -666,12 +681,14 @@ private fun ArchiveEntryEditorDialog(
                     onClick = {
                         saving = true
                         scope.launch {
-                            runCatching {\n                                if (binaryHex != null) ApkArchiveEditor.replaceHexEntry(apkPath, entryName, binaryHex ?: "")\n                                else ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content)\n                            }
-                                .onSuccess { onSaved(it) }
+                            runCatching {
+                                if (isHex) ApkArchiveEditor.replaceHexEntry(apkPath, entryName, hexContent)
+                                else ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content)
+                            }.onSuccess { onSaved(it) }
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
                     },
-                    enabled = !loading && error == null && binaryPreview == null && !saving
+                    enabled = !loading && error == null && preview == null && !saving
                 ) { Text("SIMPAN APK") }
             }
         }
