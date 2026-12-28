@@ -867,6 +867,19 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                         TextButton(enabled = !operationBusy, onClick = {
                             operationBusy = true
                             scope.launch {
+                                runCatching {
+                                    val destination = File(File(path).parentFile, "XHMOOD_Extracted")
+                                    ApkArchiveEditor.extractEntries(path, selectedArchiveEntries, destination)
+                                }.onSuccess {
+                                    selectedArchiveEntries = emptySet()
+                                    operationError = "Berhasil diekstrak ke: " + it.absolutePath
+                                }.onFailure { operationError = it.message ?: "Gagal mengekstrak pilihan" }
+                                operationBusy = false
+                            }
+                        }) { Text("EKSTRAK PILIHAN") }
+                        TextButton(enabled = !operationBusy, onClick = {
+                            operationBusy = true
+                            scope.launch {
                                 runCatching { ApkArchiveEditor.deleteEntries(path, selectedArchiveEntries) }
                                     .onSuccess { selectedArchiveEntries = emptySet(); actionEntry = null; onModified(it) }
                                     .onFailure { operationError = it.message ?: "Gagal menghapus entri terpilih" }
