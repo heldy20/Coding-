@@ -619,6 +619,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var renameValue by remember(path) { mutableStateOf("") }
     var operationBusy by remember(path) { mutableStateOf(false) }
     var operationError by remember(path) { mutableStateOf<String?>(null) }
+    var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
 
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -732,16 +733,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                             }
                         }) { Text("GANTI NAMA") }
                     }
-                    TextButton(enabled = !operationBusy, onClick = {
-                        operationBusy = true
-                        scope.launch {
-                            runCatching {
-                                ApkArchiveEditor.deleteEntry(path, selectedEntry.entryPath)
-                            }.onSuccess { actionEntry = null; onModified(it) }
-                                .onFailure { operationError = it.message ?: "Gagal menghapus entri" }
-                            operationBusy = false
-                        }
-                    }) { Text(if (selectedEntry.isDirectory) "HAPUS FOLDER DARI APK" else "HAPUS DARI APK") }
+                    TextButton(enabled = !operationBusy, onClick = { confirmArchiveDelete = true }) { Text(if (selectedEntry.isDirectory) "HAPUS FOLDER DARI APK" else "HAPUS DARI APK") }
                     TextButton(enabled = !operationBusy && !selectedEntry.isDirectory, onClick = {
                         operationBusy = true
                         scope.launch {
@@ -757,6 +749,29 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                 }
             },
             confirmButton = { TextButton(onClick = { if (!operationBusy) actionEntry = null }) { Text("SELESAI") } }
+        )
+    }
+    if (confirmArchiveDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!operationBusy) confirmArchiveDelete = false },
+            title = { Text("Konfirmasi penghapusan") },
+            text = { Text("Hapus ${actionEntry?.name ?: "entri terpilih"} dari APK hasil? APK sumber tidak akan ditimpa.") },
+            confirmButton = {
+                TextButton(enabled = !operationBusy, onClick = {
+                    confirmArchiveDelete = false
+                    operationBusy = true
+                    val targetEntry = actionEntry
+                    if (targetEntry != null) {
+                        scope.launch {
+                            runCatching { ApkArchiveEditor.deleteEntry(path, targetEntry.entryPath) }
+                                .onSuccess { actionEntry = null; onModified(it) }
+                                .onFailure { operationError = it.message ?: "Gagal menghapus entri" }
+                            operationBusy = false
+                        }
+                    } else operationBusy = false
+                }) { Text("HAPUS") }
+            },
+            dismissButton = { TextButton(onClick = { confirmArchiveDelete = false }) { Text("BATAL") } }
         )
     }
 }
