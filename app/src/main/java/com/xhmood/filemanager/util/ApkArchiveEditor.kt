@@ -110,6 +110,8 @@ object ApkArchiveEditor {
                         val entries = zip.entries()
                         while (entries.hasMoreElements()) {
                             val old = entries.nextElement()
+                            // A modified APK cannot retain its original v1 signature metadata.
+                            if (isStaleSignatureEntry(old.name)) continue
                             require(old.name != entryName || !replaced) { "Arsip memiliki nama entri duplikat" }
                             val fresh = ZipEntry(old.name).apply {
                                 time = old.time
@@ -135,4 +137,12 @@ object ApkArchiveEditor {
                 throw error
             }
         }
+
+    private fun isStaleSignatureEntry(name: String): Boolean {
+        val upper = name.uppercase(java.util.Locale.ROOT)
+        if (!upper.startsWith("META-INF/") || upper.substringAfterLast('/').contains('/')) return false
+        val leaf = upper.substringAfterLast('/')
+        return leaf == "MANIFEST.MF" || leaf.endsWith(".SF") ||
+            leaf.endsWith(".RSA") || leaf.endsWith(".DSA") || leaf.endsWith(".EC")
+    }
 }
