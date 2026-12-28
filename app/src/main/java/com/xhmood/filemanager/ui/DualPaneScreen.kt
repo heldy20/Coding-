@@ -792,6 +792,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var operationError by remember(path) { mutableStateOf<String?>(null) }
     var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
     var showEntryInfo by remember(path) { mutableStateOf(false) }
+    var compressionLevel by remember(path) { mutableStateOf(6) }
 
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -859,6 +860,24 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                 }
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
                 TextButton(onClick = { addFileLauncher.launch("*/*") }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
+                Text("Kompresi ulang seluruh arsip", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    listOf(0, 1, 6, 9).forEach { level ->
+                        TextButton(enabled = !operationBusy, onClick = { compressionLevel = level }) {
+                            Text(if (compressionLevel == level) "[$level]" else "$level")
+                        }
+                    }
+                    TextButton(enabled = !operationBusy, onClick = {
+                        operationBusy = true
+                        scope.launch {
+                            runCatching { ApkArchiveEditor.recompressArchive(path, compressionLevel) }
+                                .onSuccess { onModified(it) }
+                                .onFailure { operationError = it.message ?: "Gagal mengompresi ulang arsip" }
+                            operationBusy = false
+                        }
+                    }) { Text("TERAPKAN") }
+                }
+                Text("0 = cepat/tanpa penghematan • 9 = kompresi maksimum", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
