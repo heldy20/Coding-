@@ -848,7 +848,7 @@ private fun StringResourceEditorDialog(
     LaunchedEffect(apkPath) {
         runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listEditableResources(apkPath, 1000) } }
             .onSuccess { resources = it }
-            .onFailure { error = it.message ?: "Resource string tidak dapat dibaca" }
+            .onFailure { error = it.message ?: "Resource tidak dapat dibaca" }
         loading = false
     }
 
@@ -859,7 +859,7 @@ private fun StringResourceEditorDialog(
             Column(Modifier.heightIn(max = 560.dp)) {
                 if (selected != null) {
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
-                    Text(selected!!.resourceId + " • " + selected!!.packageName + ":string/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
+                    Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type} default") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama resource") })
