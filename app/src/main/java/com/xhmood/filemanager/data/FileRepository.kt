@@ -100,6 +100,7 @@ class FileRepository {
         val staging = File(canonicalDestination, ".xhmood-batch-${System.nanoTime()}.tmp")
         require(staging.mkdir()) { "Tidak dapat membuat folder sementara" }
         val committed = mutableListOf<File>()
+        var sourceDeletionStarted = false
         try {
             selected.forEach { source ->
                 copyRec(source, File(staging, source.name))
@@ -112,6 +113,7 @@ class FileRepository {
                 committed.add(target)
             }
             if (move) {
+                sourceDeletionStarted = true
                 val failedDeletes = selected.filterNot { it.deleteRecursively() }
                 if (failedDeletes.isNotEmpty()) {
                     throw IOException(
@@ -124,7 +126,7 @@ class FileRepository {
         } catch (error: Throwable) {
             // Roll back published copies when the copy/commit phase fails.
             // For move, do not remove destination copies after source deletion has begun.
-            if (!move || selected.all { it.exists() }) {
+            if (!sourceDeletionStarted) {
                 committed.asReversed().forEach { it.deleteRecursively() }
             }
             throw error
