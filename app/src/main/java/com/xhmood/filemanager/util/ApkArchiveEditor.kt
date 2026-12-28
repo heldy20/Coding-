@@ -256,6 +256,68 @@ object ApkArchiveEditor {
             }
         }
 
+    suspend fun extractEntries(apkPath: String, entryNames: Set<String>, destination: File): File = withContext(Dispatchers.IO) {
+        require(entryNames.isNotEmpty()) { "Pilih minimal satu entri" }
+        require(destination.isDirectory || destination.mkdirs()) { "Folder tujuan tidak dapat dibuat" }
+        val normalized = entryNames.map { name ->
+            normalizeEntryName(name, allowDirectory = name.endsWith("/"))
+        }.toSet()
+        val base = destination.canonicalFile
+        val output = File(base, "XHMOOD_Batch_Extracted").canonicalFile
+        require(output.path.startsWith(base.path + File.separator)) { "Path tujuan tidak aman" }
+        require(!output.exists()) { "Folder hasil ekstraksi sudah ada" }
+        val staging = File(base, ".xhmood-batch-${System.nanoTime()}.tmp")
+        require(staging.mkdir()) { "Folder sementara tidak dapat dibuat" }
+        var totalBytes = 0L
+        var fileCount = 0
+        try {
+            ZipFile(apkPath).use { zip ->
+                val all = mutableListOf<ZipEntry>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) all.add(iterator.nextElement())
+                val found = normalized.filter { target ->
+                    all.any { it.name == target || (target.endsWith("/") && it.name.startsWith(target)) }
+                }
+                require(found.size == normalized.size) { "Satu atau beberapa entri pilihan tidak ditemukan" }
+                val selected = all.filter { entry ->
+                    normalized.any { target -> entry.name == target || (target.endsWith("/") && entry.name.startsWith(target)) }
+                }
+                require(selected.size <= 20000) { "Jumlah entri melebihi batas 20.000" }
+                for (entry in selected) {
+                    val relative = normalizeEntryName(entry.name, allowDirectory = entry.isDirectory)
+                    val target = File(staging, relative).canonicalFile
+                    require(target.path.startsWith(staging.canonicalPath + File.separator)) { "Path entri tidak aman" }
+                    if (entry.isDirectory) {
+                        require(target.isDirectory || target.mkdirs()) { "Folder gagal dibuat: ${entry.name}" }
+                    } else {
+                        val parent = target.parentFile ?: error("Folder induk tidak valid")
+                        require(parent.isDirectory || parent.mkdirs()) { "Folder induk gagal dibuat" }
+                        require(!target.exists()) { "Nama entri duplikat: ${entry.name}" }
+                        zip.getInputStream(entry).use { input ->
+                            target.outputStream().use { out ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    require(totalBytes <= 512L * 1024L * 1024L) { "Total ekstraksi melebihi 512 MB" }
+                                    out.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                        fileCount++
+                    }
+                }
+            }
+            require(fileCount > 0) { "Pilihan tidak berisi file untuk diekstrak" }
+            if (!staging.renameTo(output)) error("Tidak dapat menyimpan hasil ekstraksi")
+            output
+        } catch (error: Throwable) {
+            staging.deleteRecursively()
+            throw error
+        }
+    }
+
     suspend fun deleteEntries(apkPath: String, entryNames: Set<String>): File = withContext(Dispatchers.IO) {
         require(entryNames.isNotEmpty()) { "Pilih minimal satu entri" }
         val normalized = entryNames.map { name ->
