@@ -64,7 +64,7 @@ object DexExplorer {
         methodDescriptor: String,
         maxInstructions: Int = 5000
     ): List<String> {
-        require(entryName.matches(Regex("classes[0-9]*\\\\.dex"))) { "Nama entry DEX tidak valid" }
+        require(entryName.matches(Regex("classes[0-9]*\\.dex"))) { "Nama entry DEX tidak valid" }
         require(maxInstructions > 0) { "Batas instruksi harus lebih besar dari nol" }
         val temp = File.createTempFile("xhmood-method-", ".dex")
         try {
