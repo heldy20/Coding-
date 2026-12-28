@@ -195,70 +195,69 @@ object ApkArchiveEditor {
         val cleanName = normalizeEntryName(entryName, allowDirectory = isFolder)
         val output = File(base, cleanName).canonicalFile
         require(output.path.startsWith(base.path + File.separator)) { "Path entri tidak aman" }
-        var outputCreated = false
+        require(!output.exists()) { "Lokasi hasil ekstraksi sudah ada" }
+        val parent = output.parentFile ?: error("Folder tujuan tidak valid")
+        require(parent.isDirectory || parent.mkdirs()) { "Folder tujuan gagal dibuat" }
+        val staging = File(parent, ".${output.name}.xhmood-${System.nanoTime()}.tmp")
         try {
             ZipFile(apkPath).use { zip ->
-            if (!isFolder) {
-                val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
-                require(!entry.isDirectory) { "Pilih file, bukan folder" }
-                require(!output.exists()) { "File tujuan sudah ada" }
-                output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
-                var totalBytes = 0L
-                val buffer = ByteArray(8192)
-                outputCreated = true
-                zip.getInputStream(entry).use { input -> output.outputStream().use { out ->
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        totalBytes += count
-                        require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi file melebihi batas 512 MB" }
-                        out.write(buffer, 0, count)
+                if (!isFolder) {
+                    val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
+                    require(!entry.isDirectory) { "Pilih file, bukan folder" }
+                    var totalBytes = 0L
+                    val buffer = ByteArray(8192)
+                    zip.getInputStream(entry).use { input -> staging.outputStream().use { out ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi file melebihi batas 512 MB" }
+                            out.write(buffer, 0, count)
+                        }
+                    } }
+                } else {
+                    val matches = mutableListOf<ZipEntry>()
+                    val iterator = zip.entries()
+                    while (iterator.hasMoreElements()) {
+                        val entry = iterator.nextElement()
+                        if (entry.name.startsWith(entryName)) matches.add(entry)
                     }
-                } }
-            } else {
-                val matches = mutableListOf<ZipEntry>()
-                val iterator = zip.entries()
-                while (iterator.hasMoreElements()) {
-                    val entry = iterator.nextElement()
-                    if (entry.name.startsWith(entryName)) matches.add(entry)
-                }
-                require(matches.isNotEmpty()) { "Folder tidak ditemukan atau kosong di arsip" }
-                require(!output.exists()) { "Folder tujuan sudah ada" }
-                require(matches.size <= 20000) { "Folder berisi terlalu banyak entri untuk diekstrak sekaligus" }
-                require(output.mkdirs()) { "Folder hasil ekstraksi gagal dibuat" }
-                outputCreated = true
-                var totalBytes = 0L
-                val buffer = ByteArray(8192)
-                for (entry in matches) {
-                    val relative = entry.name.removePrefix(entryName)
-                    if (relative.isEmpty()) continue
-                    val target = File(output, relative).canonicalFile
-                    require(target.path.startsWith(output.path + File.separator)) { "Path entri tidak aman" }
-                    if (entry.isDirectory) {
-                        require(target.isDirectory || target.mkdirs()) { "Folder hasil gagal dibuat: $relative" }
-                    } else {
-                        require(!target.exists()) { "Nama entri duplikat atau file tujuan sudah ada: $relative" }
-                        target.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder hasil gagal dibuat" } }
-                        zip.getInputStream(entry).use { input -> target.outputStream().use { out ->
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                totalBytes += count
-                                require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi folder melebihi batas 512 MB" }
-                                out.write(buffer, 0, count)
-                            }
-                        } }
+                    require(matches.isNotEmpty()) { "Folder tidak ditemukan atau kosong di arsip" }
+                    require(matches.size <= 20000) { "Folder berisi terlalu banyak entri untuk diekstrak sekaligus" }
+                    require(staging.mkdirs()) { "Folder sementara gagal dibuat" }
+                    var totalBytes = 0L
+                    val buffer = ByteArray(8192)
+                    for (entry in matches) {
+                        val relative = entry.name.removePrefix(entryName)
+                        if (relative.isEmpty()) continue
+                        val target = File(staging, relative).canonicalFile
+                        require(target.path.startsWith(staging.canonicalPath + File.separator)) { "Path entri tidak aman" }
+                        if (entry.isDirectory) {
+                            require(target.isDirectory || target.mkdirs()) { "Folder hasil gagal dibuat: $relative" }
+                        } else {
+                            require(!target.exists()) { "Nama entri duplikat atau file tujuan sudah ada: $relative" }
+                            target.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder hasil gagal dibuat" } }
+                            zip.getInputStream(entry).use { input -> target.outputStream().use { out ->
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi folder melebihi batas 512 MB" }
+                                    out.write(buffer, 0, count)
+                                }
+                            } }
+                        }
                     }
                 }
             }
-            }
+            require(!output.exists()) { "Lokasi hasil ekstraksi sudah ada" }
+            if (!staging.renameTo(output)) error("Tidak dapat memindahkan hasil ekstraksi ke lokasi tujuan")
+            output
         } catch (error: Throwable) {
-            if (outputCreated && output.exists()) output.deleteRecursively()
+            if (staging.exists()) staging.deleteRecursively()
             throw error
         }
-        output
     }
-
     private fun normalizeEntryName(name: String, allowDirectory: Boolean = false): String {
         val clean = name.replace('\\', '/').trimStart('/')
         require(clean.isNotBlank() && (allowDirectory || !clean.endsWith("/"))) { "Nama entri file tidak valid" }
