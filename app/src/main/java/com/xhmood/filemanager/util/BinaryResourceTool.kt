@@ -58,6 +58,22 @@ object BinaryResourceTool {
         return candidate
     }
 
+    /** Rejects malformed or incomplete XML before either plain or compiled XML is replaced. */
+    private fun validateXmlText(xmlText: String) {
+        val parser = Xml.newPullParser().apply {
+            setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(StringReader(xmlText))
+        }
+        var rootSeen = false
+        while (true) {
+            when (parser.next()) {
+                org.xmlpull.v1.XmlPullParser.START_TAG -> rootSeen = true
+                org.xmlpull.v1.XmlPullParser.END_DOCUMENT -> break
+            }
+        }
+        require(rootSeen) { "Dokumen XML tidak memiliki elemen akar" }
+    }
+
     /** Returns UTF-8 text for ordinary XML entries; compiled Android XML is binary. */
     private fun readPlainXml(apkPath: String, entryPath: String): String? {
         ZipFile(apkPath).use { zip ->
@@ -106,9 +122,12 @@ object BinaryResourceTool {
             require(xmlText.toByteArray(Charsets.UTF_8).size <= 4L * 1024L * 1024L) {
                 "XML melebihi batas 4 MB"
             }
+            validateXmlText(xmlText)
             val source = File(apkPath)
             if (readPlainXml(apkPath, entryPath) != null) {
-                return@withContext ApkArchiveEditor.replaceTextEntry(apkPath, entryPath, xmlText)
+                return@withContext ApkArchiveEditor.replaceTextEntry(
+                    apkPath, entryPath, xmlText, maxBytes = 4L * 1024L * 1024L
+                )
             }
             val output = createUniqueOutput(source, "_xml_edited")
             ApkModule.loadApkFile(source).use { module ->
