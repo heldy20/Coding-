@@ -792,6 +792,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var operationError by remember(path) { mutableStateOf<String?>(null) }
     var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
     var showEntryInfo by remember(path) { mutableStateOf(false) }
+    var selectedArchiveEntries by remember(path) { mutableStateOf<Set<String>>(emptySet()) }
     var compressionLevel by remember(path) { mutableStateOf(6) }
 
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -860,6 +861,21 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                 }
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
                 TextButton(onClick = { addFileLauncher.launch("*/*") }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
+                if (selectedArchiveEntries.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("${selectedArchiveEntries.size} entri dipilih", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        TextButton(enabled = !operationBusy, onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching { ApkArchiveEditor.deleteEntries(path, selectedArchiveEntries) }
+                                    .onSuccess { selectedArchiveEntries = emptySet(); actionEntry = null; onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal menghapus entri terpilih" }
+                                operationBusy = false
+                            }
+                        }) { Text("HAPUS PILIHAN") }
+                        TextButton(onClick = { selectedArchiveEntries = emptySet() }, enabled = !operationBusy) { Text("BATAL") }
+                    }
+                }
                 Text("Kompresi ulang seluruh arsip", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     listOf(0, 1, 6, 9).forEach { level ->
@@ -884,6 +900,13 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                     else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
                         items(rows, key = { it.entryPath }) { row ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = row.entryPath in selectedArchiveEntries,
+                                    onCheckedChange = { checked ->
+                                        selectedArchiveEntries = if (checked) selectedArchiveEntries + row.entryPath else selectedArchiveEntries - row.entryPath
+                                    },
+                                    enabled = !operationBusy
+                                )
                                 TextButton(
                                     onClick = { if (row.isDirectory) folder = row.entryPath else onOpenEntry(row.entryPath) },
                                     modifier = Modifier.weight(1f)
