@@ -116,12 +116,13 @@ object ApkToolkit {
                     entryCount++
                     require(entryCount <= 20000) { "Arsip melebihi batas 20.000 entri" }
                     val rawName = entry.name
-                    require(rawName.isNotBlank() && !rawName.startsWith('/') &&
-                        !rawName.startsWith('\\\\') && !rawName.contains('\\\\') &&
-                        !Regex("^[A-Za-z]:").containsMatchIn(rawName)) {
+                    val pathName = rawName.trimEnd('/')
+                    require(pathName.isNotBlank() && !pathName.startsWith('/') &&
+                        !pathName.startsWith('\\') && !pathName.contains('\\') &&
+                        !Regex("^[A-Za-z]:").containsMatchIn(pathName)) {
                         "Arsip berisi nama jalur yang tidak aman"
                     }
-                    val segments = rawName.split('/')
+                    val segments = pathName.split('/')
                     require(segments.none { it.isBlank() || it == "." || it == ".." }) {
                         "Arsip berisi segmen jalur yang tidak aman: $rawName"
                     }
