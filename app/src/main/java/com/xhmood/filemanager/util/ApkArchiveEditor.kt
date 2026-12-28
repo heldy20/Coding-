@@ -472,6 +472,92 @@ object ApkArchiveEditor {
         rebuildArchive(apkPath, entryName, cleanName, null)
     }
 
+    suspend fun addFileEntries(apkPath: String, files: List<Pair<String, File>>): File = withContext(Dispatchers.IO) {
+        require(files.isNotEmpty()) { "Pilih minimal satu file untuk ditambahkan" }
+        require(files.size <= 1000) { "Maksimal 1.000 file untuk satu operasi" }
+        val normalized = files.map { (name, file) ->
+            require(file.isFile && file.canRead()) { "File sumber tidak dapat dibaca: ${file.name}" }
+            require(file.length() <= 128L * 1024L * 1024L) { "File melebihi batas 128 MB: ${file.name}" }
+            normalizeEntryName(name) to file
+        }
+        val targetNames = normalized.map { it.first }
+        require(targetNames.distinct().size == targetNames.size) { "Ada nama file tujuan yang duplikat" }
+        require(normalized.sumOf { it.second.length() } <= 512L * 1024L * 1024L) {
+            "Total file yang ditambahkan melebihi batas 512 MB"
+        }
+
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + "_archive_imported"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
+        try {
+            ZipFile(source).use { zip ->
+                val existing = linkedMapOf<String, Boolean>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) {
+                    val entry = iterator.nextElement()
+                    if (!isStaleSignatureEntry(entry.name)) existing[entry.name] = entry.isDirectory
+                }
+                targetNames.forEach { target ->
+                    require(target !in existing) { "Nama entri sudah ada: $target" }
+                    var parentName = target.substringBeforeLast('/', "")
+                    while (parentName.isNotEmpty()) {
+                        require(existing[parentName] != false) {
+                            "Lokasi tujuan berada di dalam file arsip: $parentName"
+                        }
+                        parentName = parentName.substringBeforeLast('/', "")
+                    }
+                    require(existing.keys.none { it.startsWith("$target/") }) {
+                        "Nama tujuan sudah digunakan sebagai folder: $target"
+                    }
+                }
+                val allTargets = targetNames.toSet()
+                require(allTargets.none { candidate ->
+                    allTargets.any { other -> other != candidate && other.startsWith("$candidate/") }
+                }) { "Nama file tujuan saling bertabrakan sebagai file dan folder" }
+
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val old = entries.nextElement()
+                        if (isStaleSignatureEntry(old.name)) continue
+                        out.putNextEntry(copiedEntryMetadata(old))
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                    normalized.forEach { (target, file) ->
+                        out.putNextEntry(ZipEntry(target).apply { time = file.lastModified() })
+                        file.inputStream().use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+            ZipFile(temp).use { verify ->
+                val names = mutableSetOf<String>()
+                val iterator = verify.entries()
+                val buffer = ByteArray(8192)
+                while (iterator.hasMoreElements()) {
+                    val entry = iterator.nextElement()
+                    require(names.add(entry.name)) { "Arsip hasil memiliki entri duplikat: ${entry.name}" }
+                    if (!entry.isDirectory) verify.getInputStream(entry).use { input ->
+                        while (input.read(buffer) != -1) { /* CRC validation */ }
+                    }
+                }
+                require(targetNames.all { it in names }) { "Sebagian file tidak ditemukan setelah rebuild" }
+            }
+            require(!output.exists()) { "File hasil sudah ada; operasi dibatalkan" }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK hasil")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
     suspend fun addFileEntry(apkPath: String, archiveName: String, sourceFile: File): File = withContext(Dispatchers.IO) {
         require(sourceFile.isFile) { "File sumber tidak ditemukan" }
         require(sourceFile.length() <= 128L * 1024L * 1024L) { "File melebihi batas 128 MB" }
