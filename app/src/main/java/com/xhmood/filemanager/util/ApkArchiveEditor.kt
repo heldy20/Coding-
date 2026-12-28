@@ -137,6 +137,7 @@ object ApkArchiveEditor {
                         val entries = zip.entries()
                         while (entries.hasMoreElements()) {
                             val old = entries.nextElement()
+                        if (isStaleSignatureEntry(old.name)) continue
                             // A modified APK cannot retain its original v1 signature metadata.
                             if (isStaleSignatureEntry(old.name)) continue
                             require(old.name != entryName || !replaced) { "Arsip memiliki nama entri duplikat" }
@@ -203,7 +204,7 @@ object ApkArchiveEditor {
     }
 
     private fun normalizeEntryName(name: String): String {
-        val clean = name.replace('\\\\', '/').trimStart('/')
+        val clean = name.replace('\\', '/').trimStart('/')
         require(clean.isNotBlank() && !clean.endsWith("/")) { "Nama entri file tidak valid" }
         require(clean.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Nama entri mengandung path tidak valid" }
         require(!clean.contains(':')) { "Nama entri tidak boleh mengandung ':'" }
