@@ -169,6 +169,100 @@ object ApkArchiveEditor {
             }
         }
 
+
+    suspend fun deleteEntry(apkPath: String, entryName: String): File = withContext(Dispatchers.IO) {
+        rebuildArchive(apkPath, entryName, null, null)
+    }
+
+    suspend fun renameEntry(apkPath: String, entryName: String, newEntryName: String): File = withContext(Dispatchers.IO) {
+        val cleanName = normalizeEntryName(newEntryName)
+        require(cleanName != entryName) { "Nama baru sama dengan nama lama" }
+        rebuildArchive(apkPath, entryName, cleanName, null)
+    }
+
+    suspend fun addFileEntry(apkPath: String, archiveName: String, sourceFile: File): File = withContext(Dispatchers.IO) {
+        require(sourceFile.isFile) { "File sumber tidak ditemukan" }
+        require(sourceFile.length() <= 128L * 1024L * 1024L) { "File melebihi batas 128 MB" }
+        val cleanName = normalizeEntryName(archiveName)
+        rebuildArchive(apkPath, null, cleanName, sourceFile)
+    }
+
+    suspend fun extractEntry(apkPath: String, entryName: String, destination: File): File = withContext(Dispatchers.IO) {
+        require(destination.isDirectory || destination.mkdirs()) { "Folder tujuan tidak dapat dibuat" }
+        val base = destination.canonicalFile
+        val output = File(base, normalizeEntryName(entryName)).canonicalFile
+        require(output.path.startsWith(base.path + File.separator)) { "Path entri tidak aman" }
+        ZipFile(apkPath).use { zip ->
+            val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
+            require(!entry.isDirectory) { "Pilih file, bukan folder" }
+            require(!output.exists()) { "File tujuan sudah ada" }
+            output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
+            zip.getInputStream(entry).use { input -> output.outputStream().use { input.copyTo(it) } }
+        }
+        output
+    }
+
+    private fun normalizeEntryName(name: String): String {
+        val clean = name.replace('\\\\', '/').trimStart('/')
+        require(clean.isNotBlank() && !clean.endsWith("/")) { "Nama entri file tidak valid" }
+        require(clean.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Nama entri mengandung path tidak valid" }
+        require(!clean.contains(':')) { "Nama entri tidak boleh mengandung ':'" }
+        return clean
+    }
+
+    private suspend fun rebuildArchive(
+        apkPath: String,
+        sourceEntryName: String?,
+        targetEntryName: String?,
+        addedFile: File?
+    ): File = withContext(Dispatchers.IO) {
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val output = File(source.parentFile, source.nameWithoutExtension + "_archive_edited.apk")
+        val temp = File(source.parentFile, output.name + ".tmp")
+        var foundSource = sourceEntryName == null
+        var foundTarget = false
+        try {
+            ZipFile(source).use { zip ->
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val old = entries.nextElement()
+                        if (old.name == sourceEntryName) {
+                            foundSource = true
+                            if (targetEntryName == null) continue
+                        }
+                        val nextName = if (old.name == sourceEntryName) targetEntryName!! else old.name
+                        require(nextName != targetEntryName || !foundTarget) { "Nama entri tujuan sudah ada" }
+                        if (nextName == targetEntryName) foundTarget = true
+                        val fresh = ZipEntry(nextName).apply {
+                            time = old.time
+                            comment = old.comment
+                        }
+                        out.putNextEntry(fresh)
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                    if (addedFile != null) {
+                        require(!foundTarget) { "Nama entri tujuan sudah ada" }
+                        out.putNextEntry(ZipEntry(targetEntryName!!))
+                        addedFile.inputStream().use { it.copyTo(out) }
+                        out.closeEntry()
+                        foundTarget = true
+                    }
+                }
+            }
+            require(foundSource) { "Entri sumber tidak ditemukan" }
+            if (targetEntryName != null) require(foundTarget) { "Entri tujuan gagal dibuat" }
+            if (output.exists() && !output.delete()) error("Tidak dapat mengganti hasil arsip sebelumnya")
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
     private fun isStaleSignatureEntry(name: String): Boolean {
         val upper = name.uppercase(java.util.Locale.ROOT)
         if (!upper.startsWith("META-INF/") || upper.removePrefix("META-INF/").contains('/')) return false
