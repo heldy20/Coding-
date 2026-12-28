@@ -218,8 +218,12 @@ object ApkArchiveEditor {
     ): File = withContext(Dispatchers.IO) {
         val source = File(apkPath)
         require(source.isFile) { "APK sumber tidak ditemukan" }
-        val output = File(source.parentFile, source.nameWithoutExtension + "_archive_edited.apk")
-        val temp = File(source.parentFile, output.name + ".tmp")
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + "_archive_edited"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
         var foundSource = sourceEntryName == null
         var foundTarget = false
         try {
@@ -259,6 +263,21 @@ object ApkArchiveEditor {
             if (targetEntryName != null) require(foundTarget) { "Entri tujuan gagal dibuat" }
             if (output.exists() && !output.delete()) error("Tidak dapat mengganti hasil arsip sebelumnya")
             if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
+            try {
+                ZipFile(output).use { verify ->
+                    val names = mutableSetOf<String>()
+                    val resultEntries = verify.entries()
+                    while (resultEntries.hasMoreElements()) names += resultEntries.nextElement().name
+                    if (targetEntryName != null) require(targetEntryName in names) { "Entri hasil tidak ditemukan setelah rebuild" }
+                    if (sourceEntryName != null && targetEntryName == null) {
+                        val stillExists = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
+                        require(!stillExists) { "Entri yang dihapus masih ada pada hasil" }
+                    }
+                }
+            } catch (verifyError: Throwable) {
+                output.delete()
+                throw verifyError
+            }
             output
         } catch (error: Throwable) {
             temp.delete()
