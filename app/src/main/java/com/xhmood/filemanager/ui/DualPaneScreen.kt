@@ -1149,14 +1149,14 @@ private fun StringResourceEditorDialog(
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Semua", "string", "bool", "integer", "color", "float").forEach { type ->
+                        listOf("Semua", "string", "bool", "integer", "color", "float", "id").forEach { type ->
                             FilterChip(selected = typeFilter == type, onClick = { typeFilter = type }, label = { Text(type) })
                         }
                     }
                     when {
                         loading -> Text("Membaca resources.arsc…")
                         error != null -> Text(error ?: "Gagal membaca resource")
-                        resources.isEmpty() -> Text("Tidak ada resource string, bool, integer, color, atau float yang dapat diedit.")
+                        resources.isEmpty() -> Text("Tidak ada resource string, bool, integer, color, float, atau ID referensi yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(resources.filter { (typeFilter == "Semua" || it.type == typeFilter) && (it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) || it.qualifiers.contains(query, true)) }, key = { it.resourceId + ":" + it.qualifiers }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
