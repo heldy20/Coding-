@@ -14,11 +14,26 @@ object ApkArchiveEditor {
     private const val MAX_TEXT_BYTES = 2L * 1024L * 1024L
     private const val MAX_BINARY_EDIT_BYTES = 1024L * 1024L
 
+    /** Reads at most maxBytes even when an archive entry's declared size is dishonest. */
+    private fun readBounded(input: java.io.InputStream, maxBytes: Long): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maxBytes) { "Isi file melebihi batas pembacaan" }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
     suspend fun readTextEntry(apkPath: String, entryName: String): String = withContext(Dispatchers.IO) {
         ZipFile(apkPath).use { zip ->
             val entry = zip.getEntry(entryName) ?: error("File tidak ditemukan di APK")
             require(!entry.isDirectory && entry.size in 0..MAX_TEXT_BYTES) { "Ukuran file terlalu besar untuk editor teks" }
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_TEXT_BYTES) }
             require(bytes.none { it == 0.toByte() }) { "File terdeteksi sebagai data biner" }
             val decoded = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
@@ -34,7 +49,8 @@ object ApkArchiveEditor {
                 "Editor HEX dibatasi untuk file sampai 1 MB"
             }
             zip.getInputStream(entry).use { input ->
-                input.readBytes().joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                readBounded(input, MAX_BINARY_EDIT_BYTES)
+                    .joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
             }
         }
     }
