@@ -10,7 +10,6 @@ import com.reandroid.arsc.value.ValueType
 import com.reandroid.arsc.value.ResValueMap
 import com.reandroid.arsc.value.AttributeDataFormat
 import com.reandroid.arsc.value.AttributeType
-import com.reandroid.arsc.value.DataType
 import com.reandroid.arsc.value.attribute.AttributeBag
 import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
@@ -430,7 +429,7 @@ object BinaryResourceTool {
                             if (type == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
                                 val formats = AttributeDataFormat.parseValueTypes(replacement)
                                     ?: error("Format attr tidak valid. Gunakan string|integer|bool|reference|color|float|dimension|fraction|any")
-                                val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), DataType.DEC)
+                                val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), ValueType.DEC)
                                     ?: error("Format attr tidak dapat dienkode")
                                 require(!encoded.isError) { encoded.error ?: "Format attr tidak valid" }
                                 map.setValue(encoded)
