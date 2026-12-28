@@ -32,6 +32,7 @@ data class EditableResourceItem(
     val type: String,
     val name: String,
     val resourceId: String,
+    val qualifiers: String,
     val value: String
 )
 
@@ -119,22 +120,20 @@ object BinaryResourceTool {
                 val type = resource.getType() ?: continue
                 if (type !in setOf("string", "bool", "integer", "color", "float")) continue
                 val name = resource.getName() ?: continue
-                val entry = resource.get() ?: continue
-                val value = when (type) {
-                    "string" -> entry.getDataAsString() ?: ""
-                    "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
-                    "integer" -> entry.getDataAsInteger()?.toString() ?: ""
-                    "color" -> entry.getDataAsColor()?.toHexString() ?: ""
-                    "float" -> entry.getDataAsFloat()?.toString() ?: ""
-                    else -> ""
+                val configIterator = resource.iterator()
+                while (configIterator.hasNext() && result.size < limit) {
+                    val entry = configIterator.next()
+                    val value = when (type) {
+                        "string" -> entry.getDataAsString() ?: ""
+                        "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
+                        "integer" -> entry.getDataAsInteger()?.toString() ?: ""
+                        "color" -> entry.getDataAsColor()?.toHexString() ?: ""
+                        "float" -> entry.getDataAsFloat()?.toString() ?: ""
+                        else -> ""
+                    }
+                    val qualifiers = entry.getResConfig()?.getQualifiers() ?: ""
+                    result += EditableResourceItem(resource.getPackageName(), type, name, resource.getHexId(), qualifiers, value)
                 }
-                result += EditableResourceItem(
-                    resource.getPackageName(),
-                    type,
-                    name,
-                    resource.getHexId(),
-                    value
-                )
             }
             return result
         }
@@ -145,6 +144,7 @@ object BinaryResourceTool {
         packageName: String,
         resourceType: String,
         resourceName: String,
+        qualifiers: String,
         value: String
     ): File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
@@ -156,7 +156,7 @@ object BinaryResourceTool {
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
             val resource = table.getResource(packageName, resourceType, resourceName)
                 ?: error("Resource tidak ditemukan")
-            val entry = resource.get() ?: error("Resource tidak memiliki konfigurasi nilai")
+            val entry = resource.get(qualifiers) ?: error("Konfigurasi resource tidak ditemukan: " + qualifiers)
             when (resource.getType()) {
                 "string" -> entry.setDataAsString(value)
                 "bool" -> {
@@ -198,7 +198,7 @@ object BinaryResourceTool {
             val checkTable = checkModule.getTableBlock(false) ?: error("Tabel resource hasil tidak ditemukan")
             val checkResource = checkTable.getResource(packageName, resourceType, resourceName)
                 ?: error("Resource hasil tidak ditemukan")
-            val checkEntry = checkResource.get() ?: error("Konfigurasi resource hasil tidak ditemukan")
+            val checkEntry = checkResource.get(qualifiers) ?: error("Konfigurasi resource hasil tidak ditemukan")
             when (checkResource.getType()) {
                 "string" -> checkEntry.getDataAsString() ?: ""
                 "bool" -> checkEntry.getDataAsBoolean()?.toString() ?: ""
