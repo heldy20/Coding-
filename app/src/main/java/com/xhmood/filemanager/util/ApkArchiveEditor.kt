@@ -1,5 +1,7 @@
 package com.xhmood.filemanager.util
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -34,6 +36,26 @@ object ApkArchiveEditor {
             zip.getInputStream(entry).use { input ->
                 input.readBytes().joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
             }
+        }
+    }
+
+    suspend fun readImageEntry(apkPath: String, entryName: String): Bitmap = withContext(Dispatchers.IO) {
+        ZipFile(apkPath).use { zip ->
+            val entry = zip.getEntry(entryName) ?: error("File tidak ditemukan di APK")
+            require(!entry.isDirectory && entry.size in 1..(64L * 1024L * 1024L)) {
+                "Ukuran gambar tidak didukung untuk pratinjau"
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, bounds) }
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Format gambar tidak didukung" }
+            var sample = 1
+            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) {
+                sample *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            zip.getInputStream(entry).use { input ->
+                BitmapFactory.decodeStream(input, null, options)
+            } ?: error("Gambar gagal didekode")
         }
     }
 
