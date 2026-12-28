@@ -114,23 +114,20 @@ fun DualPaneScreen() {
     fun transfer(move: Boolean) {
         val selected = if (activeLeft) leftSelected else rightSelected
         val destination = if (activeLeft) rightPath else leftPath
+        if (selected.isEmpty()) return
         scope.launch {
-            var completed = 0
-            runCatching {
-                selected.forEach { source ->
-                    val target = File(destination, File(source).name).absolutePath
-                    if (move) repo.move(source, target) else repo.copy(source, target)
-                    completed++
+            runCatching { repo.transferBatch(selected, destination, move) }
+                .onSuccess { outputs ->
+                    leftSelected = emptySet()
+                    rightSelected = emptySet()
+                    refresh()
+                    status = if (move) "Berhasil memindahkan ${outputs.size} item" else "Berhasil menyalin ${outputs.size} item"
                 }
-            }.onSuccess {
-                leftSelected = emptySet()
-                rightSelected = emptySet()
-                refresh()
-                status = if (move) "File dipindahkan ($completed)" else "File disalin ($completed)"
-            }.onFailure {
-                refresh()
-                status = "Berhasil $completed dari ${selected.size}; gagal: ${it.message ?: "operasi gagal"}"
-            }
+                .onFailure {
+                    refresh()
+                    status = (it.message ?: "Operasi batch gagal") +
+                        if (move) ". Periksa juga folder tujuan karena sumber mungkin gagal dihapus setelah salinan dibuat." else ""
+                }
             snackbar.showSnackbar(status)
         }
     }
