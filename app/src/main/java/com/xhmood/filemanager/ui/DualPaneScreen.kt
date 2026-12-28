@@ -271,6 +271,32 @@ fun DualPaneScreen() {
                     onOpenArchive = { archivePath = it }
                 )
             }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "${(if (activeLeft) leftSelected else rightSelected).size} dipilih",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row {
+                    TextButton(
+                        enabled = (if (activeLeft) leftSelected.size != leftFiles.size else rightSelected.size != rightFiles.size),
+                        onClick = {
+                            if (activeLeft) leftSelected = leftFiles.map { it.path }.toSet()
+                            else rightSelected = rightFiles.map { it.path }.toSet()
+                        }
+                    ) { Text("PILIH SEMUA") }
+                    TextButton(
+                        enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(),
+                        onClick = {
+                            if (activeLeft) leftSelected = emptySet() else rightSelected = emptySet()
+                        }
+                    ) { Text("BATAL PILIH") }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(false) }) { Text("Copy") }
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(true) }) { Text("Move") }
