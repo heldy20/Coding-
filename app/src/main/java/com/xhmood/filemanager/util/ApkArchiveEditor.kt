@@ -192,6 +192,57 @@ object ApkArchiveEditor {
         }
 
 
+    suspend fun recompressArchive(apkPath: String, compressionLevel: Int): File = withContext(Dispatchers.IO) {
+        require(compressionLevel in 0..9) { "Level kompresi harus antara 0 dan 9" }
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + "_compressed"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
+        try {
+            ZipFile(source).use { zip ->
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    out.setLevel(compressionLevel)
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val old = entries.nextElement()
+                        if (isStaleSignatureEntry(old.name)) continue
+                        val fresh = ZipEntry(old.name).apply {
+                            time = old.time
+                            comment = old.comment
+                            method = ZipEntry.DEFLATED
+                        }
+                        out.putNextEntry(fresh)
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+            ZipFile(temp).use { verify ->
+                val names = mutableSetOf<String>()
+                val entries = verify.entries()
+                val buffer = ByteArray(8192)
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
+                    if (!entry.isDirectory) verify.getInputStream(entry).use { input ->
+                        while (input.read(buffer) != -1) { /* CRC validation */ }
+                    }
+                }
+                require(names.isNotEmpty()) { "Arsip hasil kosong" }
+            }
+            require(!output.exists()) { "File hasil sudah ada" }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK terkompresi")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
     suspend fun deleteEntry(apkPath: String, entryName: String): File = withContext(Dispatchers.IO) {
         rebuildArchive(apkPath, entryName, null, null)
     }
