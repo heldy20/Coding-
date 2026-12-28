@@ -1,6 +1,7 @@
 package com.xhmood.filemanager.util
 
 import java.io.RandomAccessFile
+import java.io.File
 import java.util.zip.ZipFile
 
 data class DexMethodInfo(val name: String, val descriptor: String, val accessFlags: Int)
@@ -17,7 +18,7 @@ object DexExplorer {
             require(dexEntries.isNotEmpty()) { "File APK tidak memiliki DEX" }
             dexEntries.forEach { entry ->
                 require(entry.size in 112..(128L * 1024L * 1024L)) { "Ukuran DEX tidak didukung: ${entry.name}" }
-                val temp = kotlin.io.path.createTempFile("xh-dex-", ".dex").toFile()
+                val temp = File.createTempFile("xh-dex-", ".dex")
                 try {
                     zip.getInputStream(entry).use { input -> temp.outputStream().use { input.copyTo(it) } }
                     RandomAccessFile(temp, "r").use { dex ->
