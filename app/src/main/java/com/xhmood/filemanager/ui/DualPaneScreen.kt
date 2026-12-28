@@ -29,6 +29,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.xhmood.filemanager.data.FileItem
 import com.xhmood.filemanager.data.FileRepository
 import com.xhmood.filemanager.util.ApkMetadata
+import com.xhmood.filemanager.util.ApkArchiveEditor
 import com.xhmood.filemanager.util.ApkToolkit
 import com.xhmood.filemanager.util.ArchiveEntryInfo
 import com.xhmood.filemanager.util.FileSizeFormatter
@@ -56,6 +57,7 @@ fun DualPaneScreen() {
     var apkInfoPath by remember { mutableStateOf<String?>(null) }
     var apkToolsPath by remember { mutableStateOf<String?>(null) }
     var archivePath by remember { mutableStateOf<String?>(null) }
+    var archiveEntryName by remember { mutableStateOf<String?>(null) }
     var dexStringsPath by remember { mutableStateOf<String?>(null) }
     var dexBrowserPath by remember { mutableStateOf<String?>(null) }
     var resultTitle by remember { mutableStateOf<String?>(null) }
@@ -312,7 +314,24 @@ fun DualPaneScreen() {
     }
 
     archivePath?.let { path ->
-        ArchiveBrowserDialog(path = path, onDismiss = { archivePath = null })
+        ArchiveBrowserDialog(path = path, onDismiss = { archivePath = null }, onOpenEntry = { archiveEntryName = it })
+    }
+
+    archiveEntryName?.let { entryName ->
+        archivePath?.let { path ->
+            ArchiveEntryEditorDialog(
+                apkPath = path,
+                entryName = entryName,
+                onDismiss = { archiveEntryName = null },
+                onSaved = { output ->
+                    archiveEntryName = null
+                    archivePath = null
+                    resultTitle = "APK hasil edit tersimpan"
+                    resultText = output.absolutePath + "\nUkuran: " + FileSizeFormatter.format(output.length()) +
+                        "\nCatatan: APK hasil edit perlu ditandatangani ulang sebelum dipasang."
+                }
+            )
+        }
     }
 
     dexStringsPath?.let { path ->
@@ -540,10 +559,11 @@ private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit) {
+private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onOpenEntry: (String) -> Unit) {
     var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
+    var query by remember(path) { mutableStateOf("") }
     LaunchedEffect(path) {
         runCatching { ApkToolkit.listEntries(path) }
             .onSuccess { entries = it }
@@ -556,18 +576,25 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit) {
         text = {
             Column {
                 Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari file / folder") })
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
                     else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
-                        items(entries, key = { it.name }) { entry ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                Text(entry.name, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    if (entry.isDirectory) "Folder" else FileSizeFormatter.format(entry.size),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        items(entries.filter { it.name.contains(query, true) }, key = { it.name }) { entry ->
+                            TextButton(
+                                onClick = { if (!entry.isDirectory) onOpenEntry(entry.name) },
+                                enabled = !entry.isDirectory,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(entry.name, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        if (entry.isDirectory) "Folder" else FileSizeFormatter.format(entry.size) + " • Ketuk untuk membuka editor teks",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         }
@@ -576,6 +603,63 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+    )
+}
+
+@Composable
+private fun ArchiveEntryEditorDialog(
+    apkPath: String,
+    entryName: String,
+    onDismiss: () -> Unit,
+    onSaved: (File) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var content by remember(apkPath, entryName) { mutableStateOf("") }
+    var loading by remember(apkPath, entryName) { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
+    LaunchedEffect(apkPath, entryName) {
+        runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
+            .onSuccess { content = it }
+            .onFailure { error = it.message ?: "File tidak dapat dibuka sebagai teks" }
+        loading = false
+    }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(entryName.substringAfterLast('/')) },
+        text = {
+            Column {
+                Text(entryName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when {
+                    loading -> Text("Membuka file…")
+                    error != null -> Text(error ?: "Format tidak didukung")
+                    else -> OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp),
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        label = { Text("Isi file") }
+                    )
+                }
+                if (saving) Text("Menyimpan perubahan ke salinan APK…", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onDismiss, enabled = !saving) { Text("BATAL") }
+                TextButton(
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            runCatching { ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content) }
+                                .onSuccess { onSaved(it) }
+                                .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
+                        }
+                    },
+                    enabled = !loading && error == null && !saving
+                ) { Text("SIMPAN APK") }
+            }
+        }
     )
 }
 
