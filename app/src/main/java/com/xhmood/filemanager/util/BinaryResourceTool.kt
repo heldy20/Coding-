@@ -6,6 +6,7 @@ import com.reandroid.archive.BlockInputSource
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.graphics.AndroidColor
+import com.reandroid.arsc.value.ValueType
 import java.io.StringReader
 import java.io.File
 
@@ -124,11 +125,11 @@ object BinaryResourceTool {
                 while (configIterator.hasNext() && result.size < limit) {
                     val entry = configIterator.next()
                     val value = when (type) {
-                        "string" -> entry.getDataAsString() ?: ""
-                        "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
-                        "integer" -> entry.getDataAsInteger()?.toString() ?: ""
-                        "color" -> entry.getDataAsColor()?.toHexString() ?: ""
-                        "float" -> entry.getDataAsFloat()?.toString() ?: ""
+                        "string" -> entry.getValueAsString() ?: ""
+                        "bool" -> entry.getValueAsBoolean()?.toString() ?: ""
+                        "integer" -> entry.getValueAsInteger()?.toString() ?: ""
+                        "color" -> entry.getValueAsColor()?.toHexString() ?: ""
+                        "float" -> entry.getValueAsFloat()?.toString() ?: ""
                         else -> ""
                     }
                     val qualifiers = entry.getResConfig()?.getQualifiers() ?: ""
@@ -158,24 +159,24 @@ object BinaryResourceTool {
                 ?: error("Resource tidak ditemukan")
             val entry = resource.get(qualifiers) ?: error("Konfigurasi resource tidak ditemukan: " + qualifiers)
             when (resource.getType()) {
-                "string" -> entry.setDataAsString(value)
+                "string" -> entry.setValueAsString(value)
                 "bool" -> {
                     require(value == "true" || value == "false") { "Nilai boolean harus true atau false" }
-                    entry.setDataAsBoolean(value.toBooleanStrict())
+                    entry.setValueAsBoolean(value.toBooleanStrict())
                 }
                 "integer" -> {
                     val parsed = value.toIntOrNull() ?: error("Nilai integer tidak valid")
-                    entry.setDataAsDecimal(parsed)
+                    entry.setValueAsRaw(ValueType.DEC, parsed)
                 }
                 "color" -> {
                     val parsed = runCatching { AndroidColor.parseHex(value) }
                         .getOrElse { error("Warna harus menggunakan format hex seperti #RRGGBB atau #AARRGGBB") }
-                    entry.setDataAsColor(parsed)
+                    entry.setValueAsColor(parsed)
                 }
                 "float" -> {
                     val parsed = value.toFloatOrNull() ?: error("Nilai float tidak valid")
                     require(parsed.isFinite()) { "Nilai float harus berupa angka terbatas" }
-                    entry.setDataAsFloat(parsed)
+                    entry.setValueAsRaw(ValueType.FLOAT, java.lang.Float.floatToRawIntBits(parsed))
                 }
                 else -> error("Tipe resource ini belum didukung editor")
             }
@@ -200,11 +201,11 @@ object BinaryResourceTool {
                 ?: error("Resource hasil tidak ditemukan")
             val checkEntry = checkResource.get(qualifiers) ?: error("Konfigurasi resource hasil tidak ditemukan")
             when (checkResource.getType()) {
-                "string" -> checkEntry.getDataAsString() ?: ""
-                "bool" -> checkEntry.getDataAsBoolean()?.toString() ?: ""
-                "integer" -> checkEntry.getDataAsInteger()?.toString() ?: ""
-                "color" -> checkEntry.getDataAsColor()?.toHexString() ?: ""
-                "float" -> checkEntry.getDataAsFloat()?.toString() ?: ""
+                "string" -> checkEntry.getValueAsString() ?: ""
+                "bool" -> checkEntry.getValueAsBoolean()?.toString() ?: ""
+                "integer" -> checkEntry.getValueAsInteger()?.toString() ?: ""
+                "color" -> checkEntry.getValueAsColor()?.toHexString() ?: ""
+                "float" -> checkEntry.getValueAsFloat()?.toString() ?: ""
                 else -> ""
             }
         }
