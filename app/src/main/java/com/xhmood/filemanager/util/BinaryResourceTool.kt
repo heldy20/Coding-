@@ -15,6 +15,7 @@ import com.reandroid.arsc.value.attribute.AttributeBag
 import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
 import java.io.File
+import java.util.zip.ZipFile
 
 data class ResourceTableInfo(
     val packageCount: Int,
@@ -57,9 +58,24 @@ object BinaryResourceTool {
         return candidate
     }
 
+    /** Returns UTF-8 text for ordinary XML entries; compiled Android XML is binary. */
+    private fun readPlainXml(apkPath: String, entryPath: String): String? {
+        ZipFile(apkPath).use { zip ->
+            val entry = zip.getEntry(entryPath) ?: error("Entri XML tidak ditemukan")
+            require(!entry.isDirectory) { "Entri XML adalah folder" }
+            if (entry.size > 4L * 1024L * 1024L) return null
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            if (bytes.isEmpty()) return null
+            var offset = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
+            while (offset < bytes.size && bytes[offset].toInt().toChar().isWhitespace()) offset++
+            if (offset >= bytes.size || bytes[offset].toInt().toChar() != '<') return null
+            return bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        }
+    }
     fun decodeXml(apkPath: String, entryPath: String): String {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         require(entryPath.endsWith(".xml", ignoreCase = true)) { "Entri bukan file XML" }
+        readPlainXml(apkPath, entryPath)?.let { return it }
         ApkModule.loadApkFile(File(apkPath)).use { module ->
             if (module.hasTableBlock()) module.getTableBlock(false)
             val document = if (entryPath == "AndroidManifest.xml") {
@@ -79,6 +95,9 @@ object BinaryResourceTool {
                 "XML melebihi batas 4 MB"
             }
             val source = File(apkPath)
+            if (readPlainXml(apkPath, entryPath) != null) {
+                return@withContext ApkArchiveEditor.replaceTextEntry(apkPath, entryPath, xmlText)
+            }
             val output = createUniqueOutput(source, "_xml_edited")
             ApkModule.loadApkFile(source).use { module ->
                 val isManifest = entryPath == "AndroidManifest.xml"
