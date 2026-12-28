@@ -78,7 +78,7 @@ object ApkArchiveEditor {
             buildString {
                 append("HEX VIEW • ").append(entry.size).append(" byte")
                 if (entry.size > bytes.size) append(" • pratinjau ").append(bytes.size).append(" byte pertama")
-                append('\\n')
+                append('\n')
                 bytes.indices.step(16).forEach { offset ->
                     append("%08X  ".format(offset))
                     val end = minOf(offset + 16, bytes.size)
@@ -90,7 +90,7 @@ object ApkArchiveEditor {
                         val v = bytes[i].toInt() and 0xFF
                         append(if (v in 32..126) v.toChar() else '.')
                     }
-                    append('\\n')
+                    append('\n')
                 }
             }
         }
