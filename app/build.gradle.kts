@@ -29,5 +29,7 @@ dependencies {
  implementation("org.smali:smali:2.5.2")
  // Official APK signing library; uses a keystore supplied by the app owner.
  implementation("com.android.tools.build:apksig:8.7.3")
+ // Binary Android XML and resources.arsc decoding/encoding library.
+ implementation("io.github.reandroid:ARSCLib:1.4.0")
  debugImplementation("androidx.compose.ui:ui-tooling:1.7.6")
 }
