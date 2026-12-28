@@ -64,6 +64,10 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
 
     fun openClassEditor(clazz: DexClassInfo) {
         val entry = clazz.dexEntry.ifBlank { selectedDex ?: return }
+        selectedDex = entry
+        selectedClass = clazz
+        selectedMethod = null
+        error = null
         busy = true
         scope.launch {
             runCatching {
@@ -265,9 +269,17 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             Text("HASIL LINTAS DEX • ${matches.size} class cocok", style = MaterialTheme.typography.labelMedium)
                             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                                 items(matches, key = { "${it.dexEntry}:${it.descriptor}" }) { clazz ->
-                                    Column(Modifier.fillMaxWidth().clickable { selectedDex = clazz.dexEntry; selectedClass = clazz; selectedMethod = null }.padding(vertical = 6.dp)) {
-                                        Text(clazz.descriptor, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                        Text(clazz.descriptor, modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedDex = clazz.dexEntry
+                                            selectedClass = clazz
+                                            selectedMethod = null
+                                            error = null
+                                        }, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                         Text("${clazz.dexEntry} • ${clazz.methods.size} method • ${clazz.fields.size} field", style = MaterialTheme.typography.labelSmall)
+                                        Button(onClick = { error = null; openClassEditor(clazz) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                            Text("BUKA EDITOR SMALI")
+                                        }
                                     }
                                     HorizontalDivider()
                                 }
@@ -284,9 +296,16 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             Text("CLASS • ${dexClasses.size}", style = MaterialTheme.typography.labelMedium)
                             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                                 items(dexClasses.filter { it.descriptor.contains(query, true) }, key = { it.descriptor }) { clazz ->
-                                    Column(Modifier.fillMaxWidth().clickable { selectedClass = clazz; selectedMethod = null }.padding(vertical = 6.dp)) {
-                                        Text(clazz.descriptor, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                        Text(clazz.descriptor, modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedClass = clazz
+                                            selectedMethod = null
+                                            error = null
+                                        }, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                                         Text("${clazz.fields.size} field • ${clazz.methods.size} method", style = MaterialTheme.typography.labelSmall)
+                                        Button(onClick = { error = null; openClassEditor(clazz) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                            Text("BUKA EDITOR SMALI")
+                                        }
                                     }
                                     HorizontalDivider()
                                 }
