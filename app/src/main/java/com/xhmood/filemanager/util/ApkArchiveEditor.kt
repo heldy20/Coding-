@@ -91,6 +91,12 @@ object ApkArchiveEditor {
         replaceEntryBytesInternal(apkPath, entryName, bytes)
     }
 
+    suspend fun replaceFileEntry(apkPath: String, entryName: String, replacement: File): File = withContext(Dispatchers.IO) {
+        require(replacement.isFile) { "File pengganti tidak ditemukan" }
+        require(replacement.length() <= 128L * 1024L * 1024L) { "File pengganti melebihi batas 128 MB" }
+        replaceEntryBytesInternal(apkPath, entryName, replacement.readBytes())
+    }
+
     private suspend fun replaceEntryBytesInternal(apkPath: String, entryName: String, bytes: ByteArray): File =
         withContext(Dispatchers.IO) {
             val source = File(apkPath)
