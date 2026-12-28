@@ -117,7 +117,7 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer", "color")) continue
+                if (type !in setOf("string", "bool", "integer", "color", "float")) continue
                 val name = resource.getName() ?: continue
                 val entry = resource.get() ?: continue
                 val value = when (type) {
@@ -125,6 +125,7 @@ object BinaryResourceTool {
                     "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
                     "integer" -> entry.getDataAsInteger()?.toString() ?: ""
                     "color" -> entry.getDataAsColor()?.toHexString() ?: ""
+                    "float" -> entry.getDataAsFloat()?.toString() ?: ""
                     else -> ""
                 }
                 result += EditableResourceItem(
@@ -171,6 +172,11 @@ object BinaryResourceTool {
                         .getOrElse { error("Warna harus menggunakan format hex seperti #RRGGBB atau #AARRGGBB") }
                     entry.setDataAsColor(parsed)
                 }
+                "float" -> {
+                    val parsed = value.toFloatOrNull() ?: error("Nilai float tidak valid")
+                    require(parsed.isFinite()) { "Nilai float harus berupa angka terbatas" }
+                    entry.setDataAsFloat(parsed)
+                }
                 else -> error("Tipe resource ini belum didukung editor")
             }
             module.setApkSignatureBlock(null)
@@ -198,10 +204,14 @@ object BinaryResourceTool {
                 "bool" -> checkEntry.getDataAsBoolean()?.toString() ?: ""
                 "integer" -> checkEntry.getDataAsInteger()?.toString() ?: ""
                 "color" -> checkEntry.getDataAsColor()?.toHexString() ?: ""
+                "float" -> checkEntry.getDataAsFloat()?.toString() ?: ""
                 else -> ""
             }
         }
-        require(verifiedValue == value) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
+        val expectedValue = if (resourceType == "float") {
+            value.toFloatOrNull()?.toString() ?: error("Nilai float tidak valid")
+        } else value
+        require(verifiedValue == expectedValue) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
         output
     }
 
