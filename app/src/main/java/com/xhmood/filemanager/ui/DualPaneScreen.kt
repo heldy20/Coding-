@@ -482,7 +482,7 @@ fun DualPaneScreen() {
                                     onClick = {
                                         val parent = File(item.path).parentFile
                                         if (parent != null) {
-                                            if (activeLeft) leftPath = parent.absolutePath else rightPath = parent.absolutePath
+                                            navigateTo(parent.absolutePath)
                                             showSearch = false
                                         }
                                     },
