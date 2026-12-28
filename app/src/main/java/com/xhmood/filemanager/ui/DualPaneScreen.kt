@@ -897,7 +897,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                     Text(folder.ifEmpty { "/" }, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
-                TextButton(onClick = { addFileLauncher.launch("*/*") }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
+                TextButton(onClick = { addFileLauncher.launch(arrayOf("*/*")) }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
                 if (selectedArchiveEntries.isNotEmpty()) {
                     OutlinedTextField(
                         value = batchDestination,
