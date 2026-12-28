@@ -8,6 +8,9 @@ import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.graphics.AndroidColor
 import com.reandroid.arsc.value.ValueType
 import com.reandroid.arsc.value.ResValueMap
+import com.reandroid.arsc.value.AttributeDataFormat
+import com.reandroid.arsc.value.AttributeType
+import com.reandroid.arsc.value.DataType
 import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
 import java.io.File
@@ -121,7 +124,7 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer", "color", "float", "dimen", "fraction", "id", "array", "plurals", "style")) continue
+                if (type !in setOf("string", "bool", "integer", "color", "float", "dimen", "fraction", "id", "array", "plurals", "style", "attr")) continue
                 val name = resource.getName() ?: continue
                 val configIterator = resource.iterator()
                 while (configIterator.hasNext() && result.size < limit) {
@@ -135,9 +138,14 @@ object BinaryResourceTool {
                             val key = when (type) {
                                 "array" -> map.getArrayIndex().toString()
                                 "plurals" -> map.getAttributeType()?.name ?: continue
-                                else -> map.decodeName(true) ?: continue
+                                else -> map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
                             }
-                            lines += "$key=${map.decodeValue() ?: ""}"
+                            val decoded = if (type == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
+                                AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
+                            } else {
+                                map.decodeValue() ?: ""
+                            }
+                            lines += "$key=$decoded"
                         }
                         lines.joinToString("\n")
                     } else when (type) {
@@ -208,7 +216,7 @@ object BinaryResourceTool {
                     require(!encoded.isError) { encoded.error ?: "Fraction tidak valid" }
                     entry.setValueAsRaw(encoded.valueType, encoded.value)
                 }
-                "array", "plurals", "style" -> {
+                "array", "plurals", "style", "attr" -> {
                     require(entry.isComplex()) { "Resource kompleks tidak valid" }
                     val maps = entry.getResValueMapArray() ?: error("Isi resource kompleks tidak ditemukan")
                     val supplied = value.lineSequence().filter { it.isNotBlank() }.associate { line ->
@@ -224,13 +232,26 @@ object BinaryResourceTool {
                         val key = when (resource.getType()) {
                             "array" -> map.getArrayIndex().toString()
                             "plurals" -> map.getAttributeType()?.name
-                            else -> map.decodeName(true)
+                            else -> map.decodeName(true) ?: map.getAttributeType()?.name
                         } ?: continue
                         existing += key
                         val replacement = supplied[key] ?: continue
-                        val encoded = ValueCoder.encode(replacement) ?: error("Nilai tidak valid untuk $key")
-                        require(!encoded.isError) { encoded.getError() ?: "Nilai tidak valid untuk $key" }
-                        map.setValue(encoded)
+                        if (resource.getType() == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
+                            val formats = AttributeDataFormat.parseValueTypes(replacement)
+                                ?: error("Format attr tidak valid. Gunakan string|integer|boolean|reference|color|float|dimension|fraction|any")
+                            val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), DataType.DEC)
+                                ?: error("Format attr tidak dapat dienkode")
+                            require(!encoded.isError) { encoded.getError() ?: "Format attr tidak valid" }
+                            map.setValue(encoded)
+                        } else {
+                            val encoded = if (resource.getType() == "attr") {
+                                ValueCoder.encode(replacement, DataType.DEC, DataType.HEX)
+                            } else {
+                                ValueCoder.encode(replacement)
+                            } ?: error("Nilai tidak valid untuk $key")
+                            require(!encoded.isError) { encoded.getError() ?: "Nilai tidak valid untuk $key" }
+                            map.setValue(encoded)
+                        }
                     }
                     require(supplied.keys.all { it in existing }) { "Kunci baru tidak didukung; hanya nilai elemen yang sudah ada dapat diedit" }
                     require(existing.all { it in supplied }) { "Semua elemen harus tetap disertakan; ubah nilainya tanpa menghapus baris" }
@@ -279,9 +300,14 @@ object BinaryResourceTool {
                         val key = when (resourceType) {
                             "array" -> map.getArrayIndex().toString()
                             "plurals" -> map.getAttributeType()?.name ?: continue
-                            else -> map.decodeName(true) ?: continue
+                            else -> map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
                         }
-                        lines += "$key=${map.decodeValue() ?: ""}"
+                        val decoded = if (resourceType == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
+                            AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
+                        } else {
+                            map.decodeValue() ?: ""
+                        }
+                        lines += "$key=$decoded"
                     }
                     lines.joinToString("\n")
                 }
