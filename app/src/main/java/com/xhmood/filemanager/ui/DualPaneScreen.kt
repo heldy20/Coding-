@@ -866,7 +866,7 @@ private fun StringResourceEditorDialog(
                     when {
                         loading -> Text("Membaca resources.arsc…")
                         error != null -> Text(error ?: "Gagal membaca resource")
-                        resources.isEmpty() -> Text("Tidak ada string, boolean, atau integer resource yang dapat diedit.")
+                        resources.isEmpty() -> Text("Tidak ada string, boolean, integer, atau color resource yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(resources.filter { it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) }, key = { it.resourceId }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
