@@ -666,7 +666,7 @@ private fun ArchiveEntryEditorDialog(
                     onClick = {
                         saving = true
                         scope.launch {
-                            runCatching { ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content) }
+                            runCatching {\n                                if (binaryHex != null) ApkArchiveEditor.replaceHexEntry(apkPath, entryName, binaryHex ?: "")\n                                else ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content)\n                            }
                                 .onSuccess { onSaved(it) }
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
