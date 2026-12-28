@@ -6,7 +6,7 @@ import java.io.File
 import java.util.zip.ZipFile
 
 data class DexFieldInfo(val name: String, val type: String, val accessFlags: Int)
-data class DexMethodInfo(val name: String, val descriptor: String, val accessFlags: Int)
+data class DexMethodInfo(val name: String, val descriptor: String, val accessFlags: Int, val instructions: List<String> = emptyList())
 data class DexClassInfo(
     val descriptor: String,
     val accessFlags: Int,
@@ -49,7 +49,14 @@ object DexExplorer {
                     val fields = clazz.fields.map { field -> DexFieldInfo(field.name, field.type, field.accessFlags) }
                     val methods = clazz.methods.map { method ->
                         val parameters = method.parameterTypes.joinToString(separator = "") { it.toString() }
-                        DexMethodInfo(method.name, "($parameters)${method.returnType}", method.accessFlags)
+                        DexMethodInfo(
+                            method.name,
+                            "($parameters)${method.returnType}",
+                            method.accessFlags,
+                            method.implementation?.instructions?.take(5000)?.map { instruction ->
+                                instruction.opcode.name + " " + instruction.toString()
+                            } ?: emptyList()
+                        )
                     }
                     result += DexClassInfo(clazz.type, clazz.accessFlags, methods, fields)
                 }
