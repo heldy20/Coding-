@@ -4,7 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
+import android.system.Os
+import android.system.OsConstants
 
 class FileRepository {
     suspend fun listFiles(path: String): List<FileItem> = withContext(Dispatchers.IO) {
@@ -106,10 +107,14 @@ class FileRepository {
         return temporary
     }
 
+    private fun isSymbolicLink(file: File): Boolean = runCatching {
+        OsConstants.S_ISLNK(Os.lstat(file.absolutePath).st_mode)
+    }.getOrDefault(false)
+
     private fun copyRec(source: File, destination: File) {
         // Never follow symbolic links while copying: they can escape the selected
         // directory tree or create recursive directory cycles.
-        require(!Files.isSymbolicLink(source.toPath())) {
+        require(!isSymbolicLink(source)) {
             "Symbolic link tidak disalin: ${source.path}"
         }
         if (source.isDirectory) {
