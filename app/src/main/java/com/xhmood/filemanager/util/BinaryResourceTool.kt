@@ -5,6 +5,7 @@ import com.reandroid.apk.ApkModule
 import com.reandroid.archive.BlockInputSource
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
+import com.reandroid.graphics.AndroidColor
 import java.io.StringReader
 import java.io.File
 
@@ -116,13 +117,14 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer")) continue
+                if (type !in setOf("string", "bool", "integer", "color")) continue
                 val name = resource.getName() ?: continue
                 val entry = resource.get() ?: continue
                 val value = when (type) {
                     "string" -> entry.getDataAsString() ?: ""
                     "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
                     "integer" -> entry.getDataAsInteger()?.toString() ?: ""
+                    "color" -> entry.getDataAsColor()?.toHexString() ?: ""
                     else -> ""
                 }
                 result += EditableResourceItem(
@@ -146,7 +148,7 @@ object BinaryResourceTool {
     ): File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         require(packageName.isNotBlank() && resourceName.isNotBlank()) { "Identitas resource tidak lengkap" }
-        require(value.toByteArray(Charsets.UTF_8).size <= 1024L * 1024L) { "Nilai string melebihi 1 MB" }
+        require(value.toByteArray(Charsets.UTF_8).size <= 1024L * 1024L) { "Nilai resource melebihi 1 MB" }
         val source = File(apkPath)
         val output = File(source.parentFile, source.nameWithoutExtension + "_resources_edited.apk")
         ApkModule.loadApkFile(source).use { module ->
@@ -163,6 +165,11 @@ object BinaryResourceTool {
                 "integer" -> {
                     val parsed = value.toIntOrNull() ?: error("Nilai integer tidak valid")
                     entry.setDataAsDecimal(parsed)
+                }
+                "color" -> {
+                    val parsed = runCatching { AndroidColor.parseHex(value) }
+                        .getOrElse { error("Warna harus menggunakan format hex seperti #RRGGBB atau #AARRGGBB") }
+                    entry.setDataAsColor(parsed)
                 }
                 else -> error("Tipe resource ini belum didukung editor")
             }
@@ -190,6 +197,7 @@ object BinaryResourceTool {
                 "string" -> checkEntry.getDataAsString() ?: ""
                 "bool" -> checkEntry.getDataAsBoolean()?.toString() ?: ""
                 "integer" -> checkEntry.getDataAsInteger()?.toString() ?: ""
+                "color" -> checkEntry.getDataAsColor()?.toHexString() ?: ""
                 else -> ""
             }
         }
