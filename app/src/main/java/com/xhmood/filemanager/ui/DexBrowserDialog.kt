@@ -217,54 +217,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             }, enabled = !busy) { Text("BUKA EDITOR SMALI") }
                         }
                     }
-                    /* LEGACY_SMALI_BRANCH */
-                    else -> {
-                        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari class / file Smali") })
-                        Text("${smaliFiles.size} file Smali", style = MaterialTheme.typography.labelSmall)
-                        LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(smaliFiles.filter { it.relativeTo(workspace!!.resolve("smali")).path.contains(query, true) }, key = { it.absolutePath }) { file ->
-                                Column(Modifier.fillMaxWidth().clickable {
-                                    if (!busy) {
-                                        selectedFile = file
-                                        busy = true
-                                        scope.launch {
-                                            runCatching { withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) } }
-                                                .onSuccess { source = it; dirty = false; error = null }
-                                                .onFailure { error = it.message ?: "Tidak dapat membuka Smali"; selectedFile = null }
-                                            busy = false
-                                        }
-                                    }
-                                }.padding(vertical = 7.dp)) {
-                                    Text(file.relativeTo(workspace!!.resolve("smali")).path, style = MaterialTheme.typography.bodySmall)
-                                    Text("${file.length()} byte", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                HorizontalDivider()
-                            }
-                        }
-                        if (busy) Text("Memproses…", style = MaterialTheme.typography.labelSmall)
-                        TextButton(
-                            onClick = {
-                                if (dirty) {
-                                    error = "Simpan perubahan file Smali terlebih dahulu."
-                                } else {
-                                    busy = true
-                                    scope.launch {
-                                        runCatching {
-                                            withContext(Dispatchers.IO) {
-                                                val out = File(workspace!!, "rebuilt.dex")
-                                                DexSmaliTool.assembleSmaliDirectory(workspace!!.resolve("smali"), out)
-                                                ApkArchiveEditor.replaceFileEntry(path, selectedDex!!, out)
-                                            }
-                                        }.onSuccess {
-                                            onModified(it)
-                                        }.onFailure { error = it.message ?: "Assembly / penggantian DEX gagal" }
-                                        busy = false
-                                    }
-                                }
-                            },
-                            enabled = !busy && smaliFiles.isNotEmpty()
-                        ) { Text("RAKIT DEX + SIMPAN APK") }
-                    }
+
                 }
                 if (busy) Text("Sedang memproses DEX…", style = MaterialTheme.typography.labelSmall)
                 message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
