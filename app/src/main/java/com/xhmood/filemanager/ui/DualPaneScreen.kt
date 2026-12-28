@@ -1143,8 +1143,8 @@ private fun StringResourceEditorDialog(
             Column(Modifier.heightIn(max = 560.dp)) {
                 if (selected != null) {
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
-                    Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
-                    Text("Mengubah konfigurasi default yang dipilih ARSCLib; varian bahasa dan konfigurasi layar lain belum diedit sekaligus.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name + " • " + (selected!!.qualifiers.ifBlank { "default" }), style = MaterialTheme.typography.labelSmall)
+                    Text("Perubahan hanya diterapkan pada konfigurasi yang ditampilkan di atas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type} default") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
@@ -1158,11 +1158,11 @@ private fun StringResourceEditorDialog(
                         error != null -> Text(error ?: "Gagal membaca resource")
                         resources.isEmpty() -> Text("Tidak ada string, boolean, integer, atau color resource yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(resources.filter { (typeFilter == "Semua" || it.type == typeFilter) && (it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true)) }, key = { it.resourceId }) { item ->
+                            items(resources.filter { (typeFilter == "Semua" || it.type == typeFilter) && (it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) || it.qualifiers.contains(query, true)) }, key = { it.resourceId + ":" + it.qualifiers }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(item.name, style = MaterialTheme.typography.bodySmall)
-                                        Text(item.resourceId + " • " + item.value.take(90), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(item.resourceId + " • " + (item.qualifiers.ifBlank { "default" }) + " • " + item.value.take(90), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 HorizontalDivider()
@@ -1179,7 +1179,7 @@ private fun StringResourceEditorDialog(
                 val item = selected ?: return@TextButton
                 saving = true
                 scope.launch {
-                    runCatching { BinaryResourceTool.updateEditableResource(apkPath, item.packageName, item.type, item.name, value) }
+                    runCatching { BinaryResourceTool.updateEditableResource(apkPath, item.packageName, item.type, item.name, item.qualifiers, value) }
                         .onSuccess { onSaved(it) }
                         .onFailure { error = it.message ?: "Gagal menyimpan resource"; saving = false }
                 }
