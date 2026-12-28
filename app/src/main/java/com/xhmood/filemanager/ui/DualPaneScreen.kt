@@ -324,6 +324,7 @@ fun DualPaneScreen() {
         ArchiveBrowserDialog(
             path = path,
             onDismiss = { archivePath = null },
+            onModified = { output -> archivePath = null; signingApkPath = output.absolutePath },
             onOpenEntry = { entry ->
                 if (entry.matches(Regex("classes[0-9]*\\.dex"))) {
                     archivePath = null
@@ -606,12 +607,16 @@ private data class ArchiveBrowserRow(
 )
 
 @Composable
-private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onOpenEntry: (String) -> Unit) {
+private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> Unit, onOpenEntry: (String) -> Unit) {
     var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
     var query by remember(path) { mutableStateOf("") }
     var folder by remember(path) { mutableStateOf("") }
+    var actionEntry by remember(path) { mutableStateOf<ArchiveBrowserRow?>(null) }
+    var renameValue by remember(path) { mutableStateOf("") }
+    var operationBusy by remember(path) { mutableStateOf(false) }
+    var operationError by remember(path) { mutableStateOf<String?>(null) }
 
     val rows = remember(entries, folder, query) {
         val prefix = if (folder.isEmpty()) "" else folder.trimEnd('/') + "/"
@@ -658,21 +663,17 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onOpenEntr
                     error != null -> Text(error ?: "Kesalahan")
                     else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
                         items(rows, key = { it.entryPath }) { row ->
-                            TextButton(
-                                onClick = {
-                                    if (row.isDirectory) folder = row.entryPath
-                                    else onOpenEntry(row.entryPath)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text((if (row.isDirectory) "📁 " else "📄 ") + row.name, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = { if (row.isDirectory) folder = row.entryPath else onOpenEntry(row.entryPath) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text((if (row.isDirectory) "📁 " else "📄 ") + row.name, style = MaterialTheme.typography.bodySmall)
+                                        Text(if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
+                                TextButton(onClick = { actionEntry = row; renameValue = row.name; operationError = null }) { Text("⋮") }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         }
@@ -680,8 +681,57 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onOpenEntr
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("TUTUP") } }
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !operationBusy) { Text("TUTUP") } }
     )
+    actionEntry?.let { selectedEntry ->
+        AlertDialog(
+            onDismissRequest = { if (!operationBusy) actionEntry = null },
+            title = { Text(selectedEntry.name) },
+            text = {
+                Column {
+                    if (!selectedEntry.isDirectory) {
+                        OutlinedTextField(renameValue, { renameValue = it }, label = { Text("Nama baru") }, singleLine = true)
+                        TextButton(enabled = !operationBusy, onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching {
+                                    val parent = selectedEntry.entryPath.substringBeforeLast("/", "")
+                                    val target = if (parent.isEmpty()) renameValue else "$parent/$renameValue"
+                                    ApkArchiveEditor.renameEntry(path, selectedEntry.entryPath, target)
+                                }.onSuccess { actionEntry = null; onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal mengganti nama" }
+                                operationBusy = false
+                            }
+                        }) { Text("GANTI NAMA") }
+                    }
+                    TextButton(enabled = !operationBusy, onClick = {
+                        operationBusy = true
+                        scope.launch {
+                            runCatching {
+                                require(!selectedEntry.isDirectory) { "Penghapusan folder belum tersedia; hapus file satu per satu." }
+                                ApkArchiveEditor.deleteEntry(path, selectedEntry.entryPath)
+                            }.onSuccess { actionEntry = null; onModified(it) }
+                                .onFailure { operationError = it.message ?: "Gagal menghapus entri" }
+                            operationBusy = false
+                        }
+                    }) { Text("HAPUS DARI APK") }
+                    TextButton(enabled = !operationBusy && !selectedEntry.isDirectory, onClick = {
+                        operationBusy = true
+                        scope.launch {
+                            runCatching {
+                                val destination = File(File(path).parentFile, "XHMOOD_Extracted")
+                                ApkArchiveEditor.extractEntry(path, selectedEntry.entryPath, destination)
+                            }.onSuccess { operationError = "Diekstrak ke: " + it.absolutePath }
+                                .onFailure { operationError = it.message ?: "Gagal mengekstrak file" }
+                            operationBusy = false
+                        }
+                    }) { Text("EKSTRAK FILE") }
+                    operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { if (!operationBusy) actionEntry = null }) { Text("SELESAI") } }
+        )
+    }
 }
 
 @Composable
