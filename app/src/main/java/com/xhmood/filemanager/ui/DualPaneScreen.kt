@@ -762,7 +762,7 @@ private fun ArchiveEntryEditorDialog(
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
                     },
-                    enabled = !loading && error == null && preview == null && !saving
+                    enabled = !loading && error == null && preview == null && imagePreview == null && !saving
                 ) { Text("SIMPAN APK") }
             }
         }
