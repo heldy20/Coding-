@@ -233,6 +233,7 @@ object BinaryResourceTool {
                         map.setValue(encoded)
                     }
                     require(supplied.keys.all { it in existing }) { "Kunci baru tidak didukung; hanya nilai elemen yang sudah ada dapat diedit" }
+                    require(existing.all { it in supplied }) { "Semua elemen harus tetap disertakan; ubah nilainya tanpa menghapus baris" }
                 }
                 "id" -> {
                     val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
