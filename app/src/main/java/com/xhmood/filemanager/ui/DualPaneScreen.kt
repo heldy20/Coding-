@@ -1,5 +1,9 @@
 package com.xhmood.filemanager.ui
+import android.Manifest
+import android.os.Build
 import android.os.Environment
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,23 +37,35 @@ fun DualPaneScreen(){
  var leftSelected by remember{mutableStateOf(setOf<String>())}
  var rightSelected by remember{mutableStateOf(setOf<String>())}
  var activeLeft by remember{mutableStateOf(true)}
- var status by remember{mutableStateOf("Memeriksa izin penyimpanan…")}
+ var hasAccess by remember{mutableStateOf(PermissionHelper.hasStorageAccess(context))}
+ var status by remember{mutableStateOf("Izin penyimpanan diperlukan")}
  var askDelete by remember{mutableStateOf(false)}
  val snackbar=remember{SnackbarHostState()}
 
  fun refresh(){
   scope.launch {
+   if(!PermissionHelper.hasStorageAccess(context)){hasAccess=false;status="Berikan izin akses semua file terlebih dahulu.";return@launch}
+   hasAccess=true
    runCatching { leftFiles=repo.listFiles(leftPath);rightFiles=repo.listFiles(rightPath) }
     .onSuccess { status="Daftar file diperbarui" }
     .onFailure { status=it.message ?: "Tidak dapat membaca folder" }
    snackbar.showSnackbar(status)
   }
  }
- LaunchedEffect(Unit){
-  if(PermissionHelper.hasStorageAccess(context)) refresh()
-  else status="Aktifkan izin Semua file di halaman pengaturan aplikasi."
+ val settingsLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
+  hasAccess=PermissionHelper.hasStorageAccess(context)
+  if(hasAccess) refresh() else status="Izin akses file belum diberikan."
  }
- LaunchedEffect(leftPath,rightPath){if(PermissionHelper.hasStorageAccess(context)) {
+ val readPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+  hasAccess=granted
+  if(granted) refresh() else status="Izin penyimpanan ditolak."
+ }
+ fun requestAccess(){
+  if(Build.VERSION.SDK_INT>=30) settingsLauncher.launch(PermissionHelper.storageSettingsIntent(context))
+  else readPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+ }
+ LaunchedEffect(Unit){if(hasAccess) refresh() else status="Tekan tombol Beri izin untuk mengakses penyimpanan."}
+ LaunchedEffect(leftPath,rightPath,hasAccess){if(hasAccess){
   runCatching{leftFiles=repo.listFiles(leftPath)}.onFailure{status=it.message ?: "Folder kiri gagal dibuka"}
   runCatching{rightFiles=repo.listFiles(rightPath)}.onFailure{status=it.message ?: "Folder kanan gagal dibuka"}
  }}
@@ -82,7 +98,16 @@ fun DualPaneScreen(){
  ){padding->
   Column(Modifier.fillMaxSize().padding(padding)){
    Text("Panel aktif: "+if(activeLeft) "KIRI" else "KANAN",style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(8.dp))
-   Row(Modifier.fillMaxSize()){
+   if(!hasAccess){
+    Card(Modifier.fillMaxWidth().padding(horizontal=8.dp, vertical=4.dp)){
+     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+      Text("XHMOOD memerlukan izin penyimpanan agar dapat menampilkan dan mengelola file.")
+      Button(onClick={requestAccess()},modifier=Modifier.fillMaxWidth()){Text("Beri izin akses file")}
+      Text("Android akan membuka halaman izin sistem. Aktifkan “Izinkan akses untuk mengelola semua file”, lalu kembali ke XHMOOD.",style=MaterialTheme.typography.bodySmall)
+     }
+    }
+   }
+   Row(Modifier.weight(1f)){
     FilePane("KIRI",leftPath,leftFiles,leftSelected,activeLeft,
      {activeLeft=true},{leftPath=it;leftSelected=emptySet()},
      {p->leftSelected=if(p in leftSelected) leftSelected-p else leftSelected+p},Modifier.weight(1f))
