@@ -60,6 +60,79 @@ class FileRepository {
         }
     }
 
+    suspend fun transferBatch(
+        sources: Set<String>, destinationDir: String, move: Boolean
+    ): List<File> = withContext(Dispatchers.IO) {
+        require(sources.isNotEmpty()) { "Pilih minimal satu file atau folder" }
+        val destination = File(destinationDir)
+        require(destination.isDirectory && destination.canWrite()) { "Folder tujuan tidak dapat ditulis" }
+        require(!isSymbolicLink(destination)) { "Folder tujuan tidak boleh berupa symbolic link" }
+
+        val canonicalDestination = destination.canonicalFile
+        val requested = sources.map { raw ->
+            val source = File(raw)
+            require(source.exists()) { "Sumber tidak ditemukan: ${source.name}" }
+            require(!isSymbolicLink(source)) { "Symbolic link tidak didukung: ${source.name}" }
+            source.canonicalFile
+        }.distinctBy { it.path }
+        require(requested.isNotEmpty()) { "Tidak ada sumber yang valid" }
+
+        val selected = requested.filterNot { candidate ->
+            requested.any { parent ->
+                parent != candidate && parent.isDirectory &&
+                    candidate.path.startsWith(parent.path + File.separator)
+            }
+        }
+        selected.forEach { source ->
+            require(source != canonicalDestination) { "Folder sumber dan tujuan sama" }
+            require(!(source.isDirectory &&
+                canonicalDestination.path.startsWith(source.path + File.separator))) {
+                "Folder tujuan tidak boleh berada di dalam sumber"
+            }
+            val target = File(canonicalDestination, source.name)
+            require(target.canonicalFile != source) { "Sumber dan tujuan sama: ${source.name}" }
+            require(!target.exists()) { "Tujuan sudah ada: ${target.name}" }
+        }
+        require(selected.map { it.name }.distinct().size == selected.size) {
+            "Ada beberapa sumber dengan nama yang sama; proses dibatalkan"
+        }
+
+        val staging = File(canonicalDestination, ".xhmood-batch-${System.nanoTime()}.tmp")
+        require(staging.mkdir()) { "Tidak dapat membuat folder sementara" }
+        val committed = mutableListOf<File>()
+        try {
+            selected.forEach { source ->
+                copyRec(source, File(staging, source.name))
+            }
+            selected.forEach { source ->
+                val staged = File(staging, source.name)
+                val target = File(canonicalDestination, source.name)
+                require(!target.exists()) { "Tujuan muncul saat proses berlangsung: ${target.name}" }
+                require(staged.renameTo(target)) { "Gagal menyimpan: ${target.name}" }
+                committed.add(target)
+            }
+            if (move) {
+                val failedDeletes = selected.filterNot { it.deleteRecursively() }
+                if (failedDeletes.isNotEmpty()) {
+                    throw IOException(
+                        "Salinan tujuan berhasil dibuat, tetapi sumber gagal dihapus: " +
+                            failedDeletes.joinToString { it.name }
+                    )
+                }
+            }
+            committed.toList()
+        } catch (error: Throwable) {
+            // Roll back published copies when the copy/commit phase fails.
+            // For move, do not remove destination copies after source deletion has begun.
+            if (!move || selected.all { it.exists() }) {
+                committed.asReversed().forEach { it.deleteRecursively() }
+            }
+            throw error
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
     suspend fun delete(path: String) = withContext(Dispatchers.IO) {
         val file = File(path)
         require(file.exists() && file.deleteRecursively()) { "Gagal menghapus file" }
