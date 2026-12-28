@@ -195,6 +195,7 @@ object ApkArchiveEditor {
         val cleanName = normalizeEntryName(entryName, allowDirectory = isFolder)
         val output = File(base, cleanName).canonicalFile
         require(output.path.startsWith(base.path + File.separator)) { "Path entri tidak aman" }
+        var outputCreated = false
         try {
             ZipFile(apkPath).use { zip ->
             if (!isFolder) {
@@ -204,6 +205,7 @@ object ApkArchiveEditor {
                 output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
                 var totalBytes = 0L
                 val buffer = ByteArray(8192)
+                outputCreated = true
                 zip.getInputStream(entry).use { input -> output.outputStream().use { out ->
                     while (true) {
                         val count = input.read(buffer)
@@ -224,6 +226,7 @@ object ApkArchiveEditor {
                 require(!output.exists()) { "Folder tujuan sudah ada" }
                 require(matches.size <= 20000) { "Folder berisi terlalu banyak entri untuk diekstrak sekaligus" }
                 require(output.mkdirs()) { "Folder hasil ekstraksi gagal dibuat" }
+                outputCreated = true
                 var totalBytes = 0L
                 val buffer = ByteArray(8192)
                 for (entry in matches) {
@@ -250,7 +253,7 @@ object ApkArchiveEditor {
             }
             }
         } catch (error: Throwable) {
-            if (output.exists()) output.deleteRecursively()
+            if (outputCreated && output.exists()) output.deleteRecursively()
             throw error
         }
         output
