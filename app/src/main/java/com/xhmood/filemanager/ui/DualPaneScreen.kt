@@ -433,9 +433,14 @@ fun DualPaneScreen() {
                 TextButton(onClick = {
                     askDelete = false
                     scope.launch {
-                        runCatching { chosen.forEach { repo.delete(it) } }
-                            .onSuccess { leftSelected = emptySet(); rightSelected = emptySet(); refresh(); status = "Item dihapus" }
-                            .onFailure { status = it.message ?: "Gagal menghapus" }
+                        runCatching { repo.deleteBatch(chosen) }
+                            .onSuccess { count ->
+                                leftSelected = emptySet()
+                                rightSelected = emptySet()
+                                refresh()
+                                status = "Berhasil menghapus $count item"
+                            }
+                            .onFailure { status = it.message ?: "Gagal menghapus pilihan" }
                         snackbar.showSnackbar(status)
                     }
                 }) { Text("Hapus") }
