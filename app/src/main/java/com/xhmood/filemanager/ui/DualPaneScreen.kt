@@ -63,6 +63,7 @@ fun DualPaneScreen() {
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var showRename by remember { mutableStateOf(false) }
+    var propertiesPath by remember { mutableStateOf<String?>(null) }
     var renameName by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -114,17 +115,22 @@ fun DualPaneScreen() {
         val selected = if (activeLeft) leftSelected else rightSelected
         val destination = if (activeLeft) rightPath else leftPath
         scope.launch {
+            var completed = 0
             runCatching {
                 selected.forEach { source ->
                     val target = File(destination, File(source).name).absolutePath
                     if (move) repo.move(source, target) else repo.copy(source, target)
+                    completed++
                 }
             }.onSuccess {
                 leftSelected = emptySet()
                 rightSelected = emptySet()
                 refresh()
-                status = if (move) "File dipindahkan" else "File disalin"
-            }.onFailure { status = it.message ?: "Operasi gagal" }
+                status = if (move) "File dipindahkan ($completed)" else "File disalin ($completed)"
+            }.onFailure {
+                refresh()
+                status = "Berhasil $completed dari ${selected.size}; gagal: ${it.message ?: "operasi gagal"}"
+            }
             snackbar.showSnackbar(status)
         }
     }
@@ -276,9 +282,37 @@ fun DualPaneScreen() {
                     renameName = File(chosen).name
                     showRename = true
                 }) { Text("Rename") }
+                TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).size == 1, onClick = {
+                    propertiesPath = (if (activeLeft) leftSelected else rightSelected).single()
+                }) { Text("Info") }
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { askDelete = true }) { Text("Delete") }
             }
         }
+    }
+
+    propertiesPath?.let { path ->
+        val file = File(path)
+        AlertDialog(
+            onDismissRequest = { propertiesPath = null },
+            title = { Text("Properti file") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Text("Nama", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(file.name)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Lokasi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(file.absolutePath, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Jenis: " + if (file.isDirectory) "Folder" else "File")
+                    Text("Ukuran: " + if (file.isDirectory) "— (ukuran isi folder belum dihitung)" else "${file.length()} byte")
+                    Text("Terakhir diubah: " + if (file.exists()) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())) else "Tidak tersedia")
+                    Text("Dapat dibaca: " + if (file.canRead()) "Ya" else "Tidak")
+                    Text("Dapat ditulis: " + if (file.canWrite()) "Ya" else "Tidak")
+                    Text("Tersembunyi: " + if (file.isHidden) "Ya" else "Tidak")
+                }
+            },
+            confirmButton = { TextButton(onClick = { propertiesPath = null }) { Text("TUTUP") } }
+        )
     }
 
     if (showCreateFolder) {
