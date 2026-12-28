@@ -884,21 +884,21 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
             title = { Text(selectedEntry.name) },
             text = {
                 Column {
-                    if (!selectedEntry.isDirectory) {
-                        OutlinedTextField(renameValue, { renameValue = it }, label = { Text("Nama baru") }, singleLine = true)
-                        TextButton(enabled = !operationBusy, onClick = {
-                            operationBusy = true
-                            scope.launch {
-                                runCatching {
-                                    val parent = selectedEntry.entryPath.substringBeforeLast("/", "")
-                                    val target = if (parent.isEmpty()) renameValue else "$parent/$renameValue"
-                                    ApkArchiveEditor.renameEntry(path, selectedEntry.entryPath, target)
-                                }.onSuccess { actionEntry = null; onModified(it) }
-                                    .onFailure { operationError = it.message ?: "Gagal mengganti nama" }
-                                operationBusy = false
-                            }
-                        }) { Text("GANTI NAMA") }
-                    }
+                    OutlinedTextField(renameValue, { renameValue = it }, label = { Text(if (selectedEntry.isDirectory) "Nama folder baru" else "Nama file baru") }, singleLine = true)
+                    TextButton(enabled = !operationBusy && renameValue.isNotBlank(), onClick = {
+                        operationBusy = true
+                        scope.launch {
+                            runCatching {
+                                val normalized = selectedEntry.entryPath.trimEnd('/')
+                                val parent = normalized.substringBeforeLast("/", "")
+                                val suffix = if (selectedEntry.isDirectory) "/" else ""
+                                val target = (if (parent.isEmpty()) "" else "$parent/") + renameValue.trim().trim('/') + suffix
+                                ApkArchiveEditor.renameEntry(path, selectedEntry.entryPath, target)
+                            }.onSuccess { actionEntry = null; onModified(it) }
+                                .onFailure { operationError = it.message ?: "Gagal mengganti nama" }
+                            operationBusy = false
+                        }
+                    }) { Text(if (selectedEntry.isDirectory) "GANTI NAMA FOLDER" else "GANTI NAMA FILE") }
                     TextButton(enabled = !operationBusy, onClick = { confirmArchiveDelete = true }) { Text(if (selectedEntry.isDirectory) "HAPUS FOLDER DARI APK" else "HAPUS DARI APK") }
                     TextButton(enabled = !operationBusy && !selectedEntry.isDirectory, onClick = {
                         operationBusy = true
