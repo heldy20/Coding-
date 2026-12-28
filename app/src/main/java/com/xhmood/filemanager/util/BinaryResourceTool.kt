@@ -45,6 +45,18 @@ data class EditableResourceItem(
 
 /** Decodes compiled Android XML and inspects the structured resource table. */
 object BinaryResourceTool {
+    private fun createUniqueOutput(source: File, suffix: String): File {
+        val parent = source.parentFile ?: error("Folder sumber tidak tersedia")
+        val base = source.nameWithoutExtension + suffix
+        var candidate = File(parent, "$base.apk")
+        var index = 2
+        while (candidate.exists()) {
+            candidate = File(parent, "${base}_$index.apk")
+            index++
+        }
+        return candidate
+    }
+
     fun decodeXml(apkPath: String, entryPath: String): String {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         require(entryPath.endsWith(".xml", ignoreCase = true)) { "Entri bukan file XML" }
@@ -67,7 +79,7 @@ object BinaryResourceTool {
                 "XML melebihi batas 4 MB"
             }
             val source = File(apkPath)
-            val output = File(source.parentFile, source.nameWithoutExtension + "_xml_edited.apk")
+            val output = createUniqueOutput(source, "_xml_edited")
             ApkModule.loadApkFile(source).use { module ->
                 val isManifest = entryPath == "AndroidManifest.xml"
                 if (module.hasTableBlock()) module.getTableBlock(false)
@@ -182,7 +194,7 @@ object BinaryResourceTool {
         require(packageName.isNotBlank() && resourceName.isNotBlank()) { "Identitas resource tidak lengkap" }
         require(value.toByteArray(Charsets.UTF_8).size <= 1024L * 1024L) { "Nilai resource melebihi 1 MB" }
         val source = File(apkPath)
-        val output = File(source.parentFile, source.nameWithoutExtension + "_resources_edited.apk")
+        val output = createUniqueOutput(source, "_resources_edited")
         ApkModule.loadApkFile(source).use { module ->
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
             val resource = table.getResource(packageName, resourceType, resourceName)
