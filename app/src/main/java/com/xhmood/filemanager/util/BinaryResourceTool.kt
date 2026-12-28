@@ -245,6 +245,7 @@ object BinaryResourceTool {
         require(value.toByteArray(Charsets.UTF_8).size <= 1024L * 1024L) { "Nilai resource melebihi 1 MB" }
         val source = File(apkPath)
         val output = createUniqueOutput(source, "_resources_edited")
+        var expectedArrayItemCount: Int? = null
         ApkModule.loadApkFile(source).use { module ->
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
             val resource = table.getResource(packageName, resourceType, resourceName)
@@ -330,6 +331,10 @@ object BinaryResourceTool {
                         }
                         require(removals.all { existingByKey.containsKey(it) }) { "Kunci yang akan dihapus tidak ditemukan" }
                         require(updates.keys.all { existingByKey.containsKey(it) }) { "Kunci edit tidak ditemukan" }
+                        if (type == "array") {
+                            expectedArrayItemCount = maps.size() - removals.size + additions.size
+                            require(expectedArrayItemCount!! >= 0) { "Jumlah elemen array tidak valid" }
+                        }
                         additions.forEach { (key, _) ->
                             if (type == "plurals") {
                                 val attributeType = runCatching { AttributeType.valueOf(key.uppercase(java.util.Locale.ROOT)) }
@@ -555,7 +560,17 @@ object BinaryResourceTool {
                     if (separator <= 0) null else normalized.substring(0, separator).trim()
                 }
             }.toSet()
-            if (resourceType != "array") {
+            if (resourceType == "array") {
+                val expectedCount = expectedArrayItemCount
+                    ?: error("Jumlah elemen array yang diharapkan tidak tersedia")
+                require(keys.size == expectedCount) {
+                    "Jumlah elemen array hasil rebuild tidak sesuai: diharapkan $expectedCount, ditemukan ${keys.size}"
+                }
+                val indices = keys.mapNotNull { it.toIntOrNull() }.sorted()
+                require(indices.size == expectedCount && indices == (0 until expectedCount).toList()) {
+                    "Indeks array hasil rebuild tidak berurutan atau tidak lengkap"
+                }
+            } else {
                 require(requestedKeys.all { requested -> keys.any { it.equals(requested, true) } }) {
                     "Sebagian entri yang diminta tidak ditemukan pada hasil rebuild"
                 }
