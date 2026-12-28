@@ -195,7 +195,8 @@ object ApkArchiveEditor {
         val cleanName = normalizeEntryName(entryName, allowDirectory = isFolder)
         val output = File(base, cleanName).canonicalFile
         require(output.path.startsWith(base.path + File.separator)) { "Path entri tidak aman" }
-        ZipFile(apkPath).use { zip ->
+        try {
+            ZipFile(apkPath).use { zip ->
             if (!isFolder) {
                 val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
                 require(!entry.isDirectory) { "Pilih file, bukan folder" }
@@ -247,6 +248,10 @@ object ApkArchiveEditor {
                     }
                 }
             }
+            }
+        } catch (error: Throwable) {
+            if (output.exists()) output.deleteRecursively()
+            throw error
         }
         output
     }
