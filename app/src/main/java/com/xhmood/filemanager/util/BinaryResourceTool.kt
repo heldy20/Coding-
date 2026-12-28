@@ -299,6 +299,7 @@ object BinaryResourceTool {
                 "dimen", "fraction" -> checkEntry.getResValue()?.decodeValue() ?: ""
                 "array", "plurals", "style", "attr" -> {
                     val maps = checkEntry.getResValueMapArray() ?: error("Isi resource kompleks hasil tidak ditemukan")
+                    val attributeBag = if (resourceType == "attr") AttributeBag.create(checkEntry) else null
                     val lines = mutableListOf<String>()
                     val mapIterator = maps.iterator()
                     while (mapIterator.hasNext()) {
@@ -308,10 +309,12 @@ object BinaryResourceTool {
                             "plurals" -> map.getAttributeType()?.name ?: continue
                             else -> map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
                         }
-                        val decoded = if (resourceType == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
-                            AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
-                        } else {
-                            map.decodeValue() ?: ""
+                        val decoded = when {
+                            resourceType == "attr" && map.getAttributeType() == AttributeType.FORMATS ->
+                                AttributeDataFormat.toString(map.getAttributeTypeFormats()) ?: ""
+                            resourceType == "attr" && attributeBag != null ->
+                                attributeBag.decodeAttributeValue(map.getData()) ?: map.decodeValue() ?: ""
+                            else -> map.decodeValue() ?: ""
                         }
                         lines += "$key=$decoded"
                     }
