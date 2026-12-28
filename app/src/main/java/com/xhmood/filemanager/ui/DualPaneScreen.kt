@@ -34,6 +34,7 @@ import com.xhmood.filemanager.util.ApkMetadata
 import com.xhmood.filemanager.util.ApkArchiveEditor
 import com.xhmood.filemanager.util.ApkToolkit
 import com.xhmood.filemanager.util.ApkSigningTool
+import com.xhmood.filemanager.util.BinaryResourceTool
 import com.xhmood.filemanager.util.ArchiveEntryInfo
 import com.xhmood.filemanager.util.FileSizeFormatter
 import com.xhmood.filemanager.util.PermissionHelper
@@ -684,25 +685,43 @@ private fun ArchiveEntryEditorDialog(
     var error by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
     var preview by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
     var imagePreview by remember(apkPath, entryName) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var previewTitle by remember(apkPath, entryName) { mutableStateOf("Pratinjau HEX") }
+    var binaryXml by remember(apkPath, entryName) { mutableStateOf(false) }
 
     LaunchedEffect(apkPath, entryName) {
         val extension = entryName.substringAfterLast('.', "").lowercase()
-        if (extension in setOf("png", "jpg", "jpeg", "webp", "bmp", "gif")) {
-            runCatching { ApkArchiveEditor.readImageEntry(apkPath, entryName) }
-                .onSuccess { imagePreview = it }
-                .onFailure { error = it.message ?: "Gambar tidak dapat dibuka" }
-        } else {
-            runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
-                .onSuccess { content = it }
-                .onFailure {
-                    runCatching { ApkArchiveEditor.readHexData(apkPath, entryName) }
-                        .onSuccess { hexContent = it; isHex = true }
-                        .onFailure {
-                            runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
-                                .onSuccess { preview = it }
-                                .onFailure { error = it.message ?: "File tidak dapat dibuka" }
-                        }
-                }
+        when {
+            extension == "xml" -> {
+                binaryXml = true
+                previewTitle = "Binary XML • hasil decode"
+                runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.decodeXml(apkPath, entryName) } }
+                    .onSuccess { preview = it }
+                    .onFailure { error = it.message ?: "Binary XML tidak dapat didekode" }
+            }
+            extension == "arsc" -> {
+                previewTitle = "Tabel resource terstruktur"
+                runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.inspectResourceTable(apkPath).asText() } }
+                    .onSuccess { preview = it }
+                    .onFailure { error = it.message ?: "resources.arsc tidak dapat dibaca" }
+            }
+            extension in setOf("png", "jpg", "jpeg", "webp", "bmp", "gif") -> {
+                runCatching { ApkArchiveEditor.readImageEntry(apkPath, entryName) }
+                    .onSuccess { imagePreview = it }
+                    .onFailure { error = it.message ?: "Gambar tidak dapat dibuka" }
+            }
+            else -> {
+                runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
+                    .onSuccess { content = it }
+                    .onFailure {
+                        runCatching { ApkArchiveEditor.readHexData(apkPath, entryName) }
+                            .onSuccess { hexContent = it; isHex = true }
+                            .onFailure {
+                                runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
+                                    .onSuccess { preview = it }
+                                    .onFailure { error = it.message ?: "File tidak dapat dibuka" }
+                            }
+                    }
+            }
         }
         loading = false
     }
@@ -726,7 +745,7 @@ private fun ArchiveEntryEditorDialog(
                         )
                     }
                     preview != null -> {
-                        Text("Pratinjau HEX saja; ukuran file melebihi batas editor.", style = MaterialTheme.typography.labelMedium)
+                        Text(previewTitle, style = MaterialTheme.typography.labelMedium)
                         val scroll = androidx.compose.foundation.rememberScrollState()
                         Text(preview ?: "", modifier = Modifier.heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
                     }
@@ -762,7 +781,7 @@ private fun ArchiveEntryEditorDialog(
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
                     },
-                    enabled = !loading && error == null && preview == null && imagePreview == null && !saving
+                    enabled = !loading && error == null && preview == null && imagePreview == null && !binaryXml && !saving
                 ) { Text("SIMPAN APK") }
             }
         }
