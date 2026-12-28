@@ -608,6 +608,7 @@ private data class ArchiveBrowserRow(
 
 @Composable
 private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> Unit, onOpenEntry: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
     var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
