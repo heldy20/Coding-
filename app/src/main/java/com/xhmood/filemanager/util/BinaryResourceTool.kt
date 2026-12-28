@@ -11,6 +11,7 @@ import com.reandroid.arsc.value.ResValueMap
 import com.reandroid.arsc.value.AttributeDataFormat
 import com.reandroid.arsc.value.AttributeType
 import com.reandroid.arsc.value.DataType
+import com.reandroid.arsc.value.attribute.AttributeBag
 import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
 import java.io.File
@@ -245,10 +246,9 @@ object BinaryResourceTool {
                             map.setValue(encoded)
                         } else {
                             val encoded = if (resource.getType() == "attr") {
-                                require(replacement.trim().toIntOrNull() != null) {
-                                    "Nilai enum/flag harus berupa integer desimal"
-                                }
-                                ValueCoder.encode(replacement.trim(), DataType.DEC)
+                                val attributeBag = AttributeBag.create(entry)
+                                    ?: error("Definisi format attribute tidak ditemukan")
+                                attributeBag.encode(replacement)
                             } else {
                                 ValueCoder.encode(replacement)
                             } ?: error("Nilai tidak valid untuk $key")
