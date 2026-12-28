@@ -96,9 +96,15 @@ object ApkArchiveEditor {
         }
     }
 
-    suspend fun replaceTextEntry(apkPath: String, entryName: String, text: String): File = withContext(Dispatchers.IO) {
+    suspend fun replaceTextEntry(
+        apkPath: String,
+        entryName: String,
+        text: String,
+        maxBytes: Long = MAX_TEXT_BYTES
+    ): File = withContext(Dispatchers.IO) {
+        require(maxBytes in 1L..(4L * 1024L * 1024L)) { "Batas ukuran teks tidak valid" }
         val bytes = text.toByteArray(Charsets.UTF_8)
-        require(bytes.size <= MAX_TEXT_BYTES) { "Teks melebihi batas 2 MB" }
+        require(bytes.size.toLong() <= maxBytes) { "Teks melebihi batas ${maxBytes / (1024L * 1024L)} MB" }
         replaceEntryBytesInternal(apkPath, entryName, bytes)
     }
 
