@@ -256,6 +256,88 @@ object ApkArchiveEditor {
             }
         }
 
+    suspend fun transferEntriesToFolder(
+        apkPath: String, entryNames: Set<String>, destinationFolder: String, move: Boolean
+    ): File = withContext(Dispatchers.IO) {
+        require(entryNames.isNotEmpty()) { "Pilih minimal satu entri" }
+        val destination = if (destinationFolder.isBlank() || destinationFolder == "/") "" else
+            normalizeEntryName(destinationFolder.trimEnd('/') + "/", allowDirectory = true)
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + if (move) "_batch_moved" else "_batch_copied"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
+        try {
+            ZipFile(source).use { zip ->
+                val all = mutableListOf<ZipEntry>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) all.add(iterator.nextElement())
+                val requested = entryNames.map { normalizeEntryName(it, allowDirectory = it.endsWith("/")) }
+                    .distinct()
+                val roots = requested.filterNot { candidate ->
+                    requested.any { other -> other != candidate && other.endsWith("/") && candidate.startsWith(other) }
+                }
+                val selected = all.filter { entry ->
+                    roots.any { root -> entry.name == root || (root.endsWith("/") && entry.name.startsWith(root)) }
+                }
+                require(roots.all { root -> selected.any { it.name == root || (root.endsWith("/") && it.name.startsWith(root)) } }) {
+                    "Satu atau beberapa entri pilihan tidak ditemukan"
+                }
+                require(selected.isNotEmpty() && selected.size <= 20000) { "Jumlah entri tidak valid atau melebihi 20.000" }
+                val movingNames = selected.map { it.name }.toSet()
+                val existing = all.filterNot { move && it.name in movingNames }
+                    .filterNot { isStaleSignatureEntry(it.name) }.map { it.name }.toMutableSet()
+                val mapping = selected.associateWith { old ->
+                    val root = roots.first { old.name == it || (it.endsWith("/") && old.name.startsWith(it)) }
+                    destination + root.substringAfterLast('/').let { if (root.endsWith("/")) "$it/" else it } +
+                        if (root.endsWith("/")) old.name.removePrefix(root) else ""
+                }
+                val targetNames = mapping.values
+                require(targetNames.toSet().size == targetNames.size) { "Nama tujuan duplikat" }
+                targetNames.forEach { require(existing.add(it)) { "Nama tujuan sudah ada atau bentrok: $it" } }
+                require(mapping.values.none { it.startsWith(destination) && roots.any { root -> root.endsWith("/") && it.startsWith(destination + root.substringAfterLast('/')) && (destination + root.substringAfterLast('/') + "/").startsWith(it) } }) {
+                    "Path tujuan tidak valid"
+                }
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    for (old in all) {
+                        if (isStaleSignatureEntry(old.name) || (move && old.name in movingNames)) continue
+                        out.putNextEntry(copiedEntryMetadata(old))
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                    for (old in selected) {
+                        val target = mapping.getValue(old)
+                        out.putNextEntry(copiedEntryMetadata(old, target))
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+                ZipFile(temp).use { verify ->
+                    val names = mutableSetOf<String>()
+                    val check = verify.entries()
+                    val buffer = ByteArray(8192)
+                    while (check.hasMoreElements()) {
+                        val entry = check.nextElement()
+                        require(names.add(entry.name)) { "Arsip hasil memiliki entri duplikat: ${entry.name}" }
+                        if (!entry.isDirectory) verify.getInputStream(entry).use { input ->
+                            while (input.read(buffer) != -1) { /* CRC validation */ }
+                        }
+                    }
+                    require(targetNames.all { it in names }) { "Sebagian entri tujuan tidak ditemukan" }
+                    if (move) require(movingNames.none { it in names }) { "Entri sumber masih ada setelah pemindahan" }
+                }
+            }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
     suspend fun extractEntries(apkPath: String, entryNames: Set<String>, destination: File): File = withContext(Dispatchers.IO) {
         require(entryNames.isNotEmpty()) { "Pilih minimal satu entri" }
         require(destination.isDirectory || destination.mkdirs()) { "Folder tujuan tidak dapat dibuat" }
