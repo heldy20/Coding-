@@ -191,14 +191,52 @@ object ApkArchiveEditor {
     suspend fun extractEntry(apkPath: String, entryName: String, destination: File): File = withContext(Dispatchers.IO) {
         require(destination.isDirectory || destination.mkdirs()) { "Folder tujuan tidak dapat dibuat" }
         val base = destination.canonicalFile
-        val output = File(base, normalizeEntryName(entryName)).canonicalFile
+        val isFolder = entryName.endsWith("/")
+        val cleanName = normalizeEntryName(entryName, allowDirectory = isFolder)
+        val output = File(base, cleanName).canonicalFile
         require(output.path.startsWith(base.path + File.separator)) { "Path entri tidak aman" }
         ZipFile(apkPath).use { zip ->
-            val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
-            require(!entry.isDirectory) { "Pilih file, bukan folder" }
-            require(!output.exists()) { "File tujuan sudah ada" }
-            output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
-            zip.getInputStream(entry).use { input -> output.outputStream().use { input.copyTo(it) } }
+            if (!isFolder) {
+                val entry = zip.getEntry(entryName) ?: error("Entri tidak ditemukan")
+                require(!entry.isDirectory) { "Pilih file, bukan folder" }
+                require(!output.exists()) { "File tujuan sudah ada" }
+                output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
+                zip.getInputStream(entry).use { input -> output.outputStream().use { input.copyTo(it) } }
+            } else {
+                val matches = mutableListOf<ZipEntry>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) {
+                    val entry = iterator.nextElement()
+                    if (entry.name.startsWith(entryName)) matches.add(entry)
+                }
+                require(matches.isNotEmpty()) { "Folder tidak ditemukan atau kosong di arsip" }
+                require(!output.exists()) { "Folder tujuan sudah ada" }
+                require(matches.size <= 20000) { "Folder berisi terlalu banyak entri untuk diekstrak sekaligus" }
+                require(output.mkdirs()) { "Folder hasil ekstraksi gagal dibuat" }
+                var totalBytes = 0L
+                val buffer = ByteArray(8192)
+                for (entry in matches) {
+                    val relative = entry.name.removePrefix(entryName)
+                    if (relative.isEmpty()) continue
+                    val target = File(output, relative).canonicalFile
+                    require(target.path.startsWith(output.path + File.separator)) { "Path entri tidak aman" }
+                    if (entry.isDirectory) {
+                        require(target.isDirectory || target.mkdirs()) { "Folder hasil gagal dibuat: $relative" }
+                    } else {
+                        require(!target.exists()) { "Nama entri duplikat atau file tujuan sudah ada: $relative" }
+                        target.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder hasil gagal dibuat" } }
+                        zip.getInputStream(entry).use { input -> target.outputStream().use { out ->
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                totalBytes += count
+                                require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi folder melebihi batas 512 MB" }
+                                out.write(buffer, 0, count)
+                            }
+                        } }
+                    }
+                }
+            }
         }
         output
     }
