@@ -503,6 +503,7 @@ private fun ApkFunctionsDialog(
     onBrowse: () -> Unit,
     onExtract: () -> Unit,
     onStrings: () -> Unit,
+    onDexBrowser: () -> Unit,
     onHash: () -> Unit
 ) {
     AlertDialog(
