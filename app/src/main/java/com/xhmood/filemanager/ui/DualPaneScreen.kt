@@ -338,6 +338,10 @@ fun DualPaneScreen() {
         DexStringsDialog(path = path, onDismiss = { dexStringsPath = null })
     }
 
+    dexBrowserPath?.let { path ->
+        DexBrowserDialog(path = path, onDismiss = { dexBrowserPath = null })
+    }
+
     resultTitle?.let { title ->
         AlertDialog(
             onDismissRequest = { resultTitle = null },
