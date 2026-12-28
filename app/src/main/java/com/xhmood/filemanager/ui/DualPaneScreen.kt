@@ -37,6 +37,7 @@ import com.xhmood.filemanager.util.ArchiveEntryInfo
 import com.xhmood.filemanager.util.FileSizeFormatter
 import com.xhmood.filemanager.util.PermissionHelper
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -329,9 +330,7 @@ fun DualPaneScreen() {
                 onSaved = { output ->
                     archiveEntryName = null
                     archivePath = null
-                    resultTitle = "APK hasil edit tersimpan"
-                    resultText = output.absolutePath + "\nUkuran: " + FileSizeFormatter.format(output.length()) +
-                        "\nCatatan: APK hasil edit perlu ditandatangani ulang sebelum dipasang."
+                    signingApkPath = output.absolutePath
                 }
             )
         }
@@ -348,7 +347,7 @@ fun DualPaneScreen() {
     signingApkPath?.let { unsignedPath ->
         ApkSigningDialog(
             unsignedApkPath = unsignedPath,
-            onDismiss = { signingApkPath = null },
+            onDismiss = {\n                signingApkPath = null\n                resultTitle = "APK belum ditandatangani"\n                resultText = unsignedPath + "\\nGunakan keystore milikmu untuk menandatangani APK sebelum dipasang."\n            },
             onSigned = { signed ->
                 signingApkPath = null
                 resultTitle = "APK berhasil ditandatangani"
