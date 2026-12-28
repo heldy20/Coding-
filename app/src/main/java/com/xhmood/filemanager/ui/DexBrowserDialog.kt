@@ -35,6 +35,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
     var message by remember(path) { mutableStateOf<String?>(null) }
     var showStructure by remember(path) { mutableStateOf(true) }
     var confirmDiscard by remember(path) { mutableStateOf(false) }
+    var closeAfterDiscard by remember(path) { mutableStateOf(false) }
 
     LaunchedEffect(path) {
         runCatching {
@@ -59,7 +60,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
     }
 
     AlertDialog(
-        onDismissRequest = { if (!busy) { if (dirty) confirmDiscard = true else onDismiss() } },
+        onDismissRequest = { if (!busy) { if (dirty) { closeAfterDiscard = true; confirmDiscard = true } else onDismiss() } },
         title = { Text(selectedFile?.name ?: selectedDex ?: "DEX / SMALI EDITOR") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 590.dp)) {
@@ -69,7 +70,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                     error != null -> Text(error ?: "Kesalahan")
                     selectedFile != null -> {
                         TextButton(onClick = {
-                            if (dirty) confirmDiscard = true
+                            if (dirty) { closeAfterDiscard = false; confirmDiscard = true }
                             else { selectedFile = null; source = ""; dirty = false }
                         }, enabled = !busy) { Text("← Kembali ke daftar Smali") }
                         TextButton(onClick = { showStructure = !showStructure }, enabled = !busy) {
@@ -199,12 +200,12 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (dirty) confirmDiscard = true else onDismiss() }, enabled = !busy) { Text("TUTUP") }
+            TextButton(onClick = { if (dirty) { closeAfterDiscard = true; confirmDiscard = true } else onDismiss() }, enabled = !busy) { Text("TUTUP") }
         }
     )
     if (confirmDiscard) {
         AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
+            onDismissRequest = { confirmDiscard = false; closeAfterDiscard = false },
             title = { Text("Perubahan belum disimpan") },
             text = { Text("Perubahan Smali yang belum disimpan akan hilang. Lanjutkan?") },
             confirmButton = {
@@ -213,9 +214,11 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                     dirty = false
                     source = ""
                     selectedFile = null
+                    if (closeAfterDiscard) onDismiss()
+                    closeAfterDiscard = false
                 }) { Text("BUANG PERUBAHAN") }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("KEMBALI") } }
+            dismissButton = { TextButton(onClick = { confirmDiscard = false; closeAfterDiscard = false }) { Text("KEMBALI") } }
         )
     }
 }
