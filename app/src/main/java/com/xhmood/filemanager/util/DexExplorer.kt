@@ -23,8 +23,8 @@ object DexExplorer {
             val dexEntries = zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.matches(Regex("classes[0-9]*\\.dex")) }
                 .sortedWith(compareBy<java.util.zip.ZipEntry> {
-                    if (it == "classes.dex") 0
-                    else it.removePrefix("classes").removeSuffix(".dex").toIntOrNull() ?: Int.MAX_VALUE
+                    if (it.name == "classes.dex") 0
+                    else it.name.removePrefix("classes").removeSuffix(".dex" ).toIntOrNull() ?: Int.MAX_VALUE
                 })
                 .toList()
             require(dexEntries.isNotEmpty()) { "File APK tidak memiliki DEX" }
