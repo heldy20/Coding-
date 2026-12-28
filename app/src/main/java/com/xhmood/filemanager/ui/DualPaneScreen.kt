@@ -736,13 +736,12 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                         operationBusy = true
                         scope.launch {
                             runCatching {
-                                require(!selectedEntry.isDirectory) { "Penghapusan folder belum tersedia; hapus file satu per satu." }
                                 ApkArchiveEditor.deleteEntry(path, selectedEntry.entryPath)
                             }.onSuccess { actionEntry = null; onModified(it) }
                                 .onFailure { operationError = it.message ?: "Gagal menghapus entri" }
                             operationBusy = false
                         }
-                    }) { Text("HAPUS DARI APK") }
+                    }) { Text(if (selectedEntry.isDirectory) "HAPUS FOLDER DARI APK" else "HAPUS DARI APK") }
                     TextButton(enabled = !operationBusy && !selectedEntry.isDirectory, onClick = {
                         operationBusy = true
                         scope.launch {
