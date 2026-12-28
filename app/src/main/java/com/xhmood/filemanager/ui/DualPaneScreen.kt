@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -644,10 +645,8 @@ private fun ArchiveEntryEditorDialog(
                     error != null -> Text(error ?: "File tidak dapat dibuka")
                     binaryPreview != null -> {
                         Text("Format biner • mode lihat saja (HEX)", style = MaterialTheme.typography.labelMedium)
-                        androidx.compose.foundation.rememberScrollState().let { scroll ->
-                            androidx.compose.foundation.verticalScroll(scroll)
-                            Text(binaryPreview ?: "", style = MaterialTheme.typography.bodySmall)
-                        }
+                        val scroll = androidx.compose.foundation.rememberScrollState()
+                        Text(binaryPreview ?: "", modifier = Modifier.heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
                     }
                     else -> OutlinedTextField(
                         value = content,
