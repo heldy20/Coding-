@@ -60,6 +60,14 @@ fun DualPaneScreen() {
     var hasAccess by remember { mutableStateOf(PermissionHelper.hasStorageAccess(context)) }
     var menuOpen by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var showRename by remember { mutableStateOf(false) }
+    var renameName by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var searchBusy by remember { mutableStateOf(false) }
     var apkInfoPath by remember { mutableStateOf<String?>(null) }
     var apkToolsPath by remember { mutableStateOf<String?>(null) }
     var archivePath by remember { mutableStateOf<String?>(null) }
@@ -192,6 +200,14 @@ fun DualPaneScreen() {
                                 onClick = { menuOpen = false; requestStorageAccess() }
                             )
                             DropdownMenuItem(
+                                text = { Text("Cari file") },
+                                onClick = { menuOpen = false; searchQuery = ""; searchResults = emptyList(); showSearch = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Folder baru") },
+                                onClick = { menuOpen = false; newFolderName = ""; showCreateFolder = true }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Bersihkan pilihan") },
                                 onClick = { menuOpen = false; leftSelected = emptySet(); rightSelected = emptySet() }
                             )
@@ -217,7 +233,7 @@ fun DualPaneScreen() {
                 ) {
                     IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowBack, "Kembali") }
                     IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowForward, "Maju") }
-                    IconButton(onClick = { status = "Tekan lama pada file untuk memilihnya" }) { Icon(Icons.Default.Add, "Tambah") }
+                    IconButton(onClick = { newFolderName = ""; showCreateFolder = true }) { Icon(Icons.Default.Add, "Folder baru") }
                     IconButton(onClick = { activeLeft = !activeLeft }) { Icon(Icons.Default.SwapHoriz, "Tukar panel") }
                     IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowUpward, "Naik folder") }
                 }
@@ -255,9 +271,125 @@ fun DualPaneScreen() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(false) }) { Text("Copy") }
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { transfer(true) }) { Text("Move") }
+                TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).size == 1, onClick = {
+                    val chosen = (if (activeLeft) leftSelected else rightSelected).single()
+                    renameName = File(chosen).name
+                    showRename = true
+                }) { Text("Rename") }
                 TextButton(enabled = (if (activeLeft) leftSelected else rightSelected).isNotEmpty(), onClick = { askDelete = true }) { Text("Delete") }
             }
         }
+    }
+
+    if (showCreateFolder) {
+        AlertDialog(
+            onDismissRequest = { showCreateFolder = false },
+            title = { Text("Buat folder") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = { Text("Nama folder") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = newFolderName.isNotBlank(), onClick = {
+                    val parent = if (activeLeft) leftPath else rightPath
+                    scope.launch {
+                        runCatching { repo.createFolder(parent, newFolderName) }
+                            .onSuccess { showCreateFolder = false; refresh(); status = "Folder dibuat" }
+                            .onFailure { status = it.message ?: "Gagal membuat folder" }
+                        snackbar.showSnackbar(status)
+                    }
+                }) { Text("BUAT") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateFolder = false }) { Text("BATAL") } }
+        )
+    }
+
+    if (showRename) {
+        AlertDialog(
+            onDismissRequest = { showRename = false },
+            title = { Text("Ubah nama") },
+            text = {
+                OutlinedTextField(
+                    value = renameName,
+                    onValueChange = { renameName = it },
+                    label = { Text("Nama baru") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = renameName.isNotBlank(), onClick = {
+                    val chosen = (if (activeLeft) leftSelected else rightSelected).singleOrNull()
+                    if (chosen != null) scope.launch {
+                        runCatching { repo.rename(chosen, renameName) }
+                            .onSuccess {
+                                showRename = false
+                                leftSelected = emptySet()
+                                rightSelected = emptySet()
+                                refresh()
+                                status = "Nama berhasil diubah"
+                            }
+                            .onFailure { status = it.message ?: "Gagal mengubah nama" }
+                        snackbar.showSnackbar(status)
+                    }
+                }) { Text("SIMPAN") }
+            },
+            dismissButton = { TextButton(onClick = { showRename = false }) { Text("BATAL") } }
+        )
+    }
+
+    if (showSearch) {
+        AlertDialog(
+            onDismissRequest = { if (!searchBusy) showSearch = false },
+            title = { Text("Cari file dan folder") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Nama file atau folder") },
+                        singleLine = true
+                    )
+                    TextButton(enabled = searchQuery.isNotBlank() && !searchBusy, onClick = {
+                        searchBusy = true
+                        val root = if (activeLeft) leftPath else rightPath
+                        scope.launch {
+                            runCatching { repo.search(root, searchQuery) }
+                                .onSuccess { searchResults = it.take(300) }
+                                .onFailure { status = it.message ?: "Pencarian gagal" }
+                            searchBusy = false
+                        }
+                    }) { Text(if (searchBusy) "MENCARI…" else "CARI") }
+                    if (searchResults.isNotEmpty()) {
+                        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                            items(searchResults, key = { it.path }) { item ->
+                                TextButton(
+                                    onClick = {
+                                        val parent = File(item.path).parentFile
+                                        if (parent != null) {
+                                            if (activeLeft) leftPath = parent.absolutePath else rightPath = parent.absolutePath
+                                            showSearch = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(item.path, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (!searchBusy && searchQuery.isNotBlank()) {
+                        Text("Belum ada hasil pencarian.")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSearch = false }) { Text("TUTUP") } }
+        )
     }
 
     if (askDelete) {
