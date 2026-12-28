@@ -267,7 +267,19 @@ object ApkArchiveEditor {
                 ZipFile(output).use { verify ->
                     val names = mutableSetOf<String>()
                     val resultEntries = verify.entries()
-                    while (resultEntries.hasMoreElements()) names += resultEntries.nextElement().name
+                    val buffer = ByteArray(8192)
+                    while (resultEntries.hasMoreElements()) {
+                        val entry = resultEntries.nextElement()
+                        require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
+                        if (!entry.isDirectory) {
+                            // Read each entry completely so ZipFile verifies its CRC and size.
+                            verify.getInputStream(entry).use { input ->
+                                while (input.read(buffer) != -1) {
+                                    // Consuming the stream is the integrity check.
+                                }
+                            }
+                        }
+                    }
                     if (targetEntryName != null) require(targetEntryName in names) { "Entri hasil tidak ditemukan setelah rebuild" }
                     if (sourceEntryName != null && targetEntryName == null) {
                         val stillExists = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
