@@ -610,6 +610,16 @@ private data class ArchiveBrowserRow(
 private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> Unit, onOpenEntry: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
+    var error by remember(path) { mutableStateOf<String?>(null) }
+    var loading by remember(path) { mutableStateOf(true) }
+    var query by remember(path) { mutableStateOf("") }
+    var folder by remember(path) { mutableStateOf("") }
+    var actionEntry by remember(path) { mutableStateOf<ArchiveBrowserRow?>(null) }
+    var renameValue by remember(path) { mutableStateOf("") }
+    var operationBusy by remember(path) { mutableStateOf(false) }
+    var operationError by remember(path) { mutableStateOf<String?>(null) }
+
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             operationBusy = true
@@ -620,7 +630,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                         val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
-                        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\\\').ifBlank { "imported_file" }
+                        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "imported_file" }
                         temp = File(context.cacheDir, "xhmood_import_${System.nanoTime()}")
                         context.contentResolver.openInputStream(uri)?.use { input -> temp!!.outputStream().use { input.copyTo(it) } }
                             ?: error("File sumber tidak dapat dibaca")
@@ -634,15 +644,6 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
             }
         }
     }
-    var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
-    var error by remember(path) { mutableStateOf<String?>(null) }
-    var loading by remember(path) { mutableStateOf(true) }
-    var query by remember(path) { mutableStateOf("") }
-    var folder by remember(path) { mutableStateOf("") }
-    var actionEntry by remember(path) { mutableStateOf<ArchiveBrowserRow?>(null) }
-    var renameValue by remember(path) { mutableStateOf("") }
-    var operationBusy by remember(path) { mutableStateOf(false) }
-    var operationError by remember(path) { mutableStateOf<String?>(null) }
 
     val rows = remember(entries, folder, query) {
         val prefix = if (folder.isEmpty()) "" else folder.trimEnd('/') + "/"
