@@ -361,11 +361,15 @@ fun DualPaneScreen() {
     signingApkPath?.let { unsignedPath ->
         ApkSigningDialog(
             unsignedApkPath = unsignedPath,
-            onDismiss = {\n                signingApkPath = null\n                resultTitle = "APK belum ditandatangani"\n                resultText = unsignedPath + "\\nGunakan keystore milikmu untuk menandatangani APK sebelum dipasang."\n            },
+            onDismiss = {
+                signingApkPath = null
+                resultTitle = "APK belum ditandatangani"
+                resultText = unsignedPath + "\nGunakan keystore milikmu untuk menandatangani APK sebelum dipasang."
+            },
             onSigned = { signed ->
                 signingApkPath = null
                 resultTitle = "APK berhasil ditandatangani"
-                resultText = signed.absolutePath + "\\nUkuran: " + FileSizeFormatter.format(signed.length())
+                resultText = signed.absolutePath + "\nUkuran: " + FileSizeFormatter.format(signed.length())
             },
             onError = { error ->
                 resultTitle = "Penandatanganan gagal"
