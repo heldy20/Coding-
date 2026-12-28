@@ -775,7 +775,7 @@ private fun ArchiveEntryEditorDialog(
                         Text(previewTitle, style = MaterialTheme.typography.labelMedium)
                         if (entryName.substringAfterLast('.', "").equals("arsc", true)) {
                             TextButton(onClick = { showStringResources = true }) {
-                                Text("BUKA EDITOR STRING RESOURCE")
+                                Text("BUKA EDITOR RESOURCE")
                             }
                         }
                         val scroll = androidx.compose.foundation.rememberScrollState()
@@ -837,8 +837,8 @@ private fun StringResourceEditorDialog(
     onSaved: (File) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var resources by remember(apkPath) { mutableStateOf<List<com.xhmood.filemanager.util.StringResourceItem>>(emptyList()) }
-    var selected by remember(apkPath) { mutableStateOf<com.xhmood.filemanager.util.StringResourceItem?>(null) }
+    var resources by remember(apkPath) { mutableStateOf<List<com.xhmood.filemanager.util.EditableResourceItem>>(emptyList()) }
+    var selected by remember(apkPath) { mutableStateOf<com.xhmood.filemanager.util.EditableResourceItem?>(null) }
     var value by remember(apkPath) { mutableStateOf("") }
     var query by remember(apkPath) { mutableStateOf("") }
     var loading by remember(apkPath) { mutableStateOf(true) }
@@ -846,7 +846,7 @@ private fun StringResourceEditorDialog(
     var error by remember(apkPath) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(apkPath) {
-        runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listStringResources(apkPath, 1000) } }
+        runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listEditableResources(apkPath, 1000) } }
             .onSuccess { resources = it }
             .onFailure { error = it.message ?: "Resource string tidak dapat dibaca" }
         loading = false
@@ -854,19 +854,19 @@ private fun StringResourceEditorDialog(
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(selected?.name ?: "STRING RESOURCES") },
+        title = { Text(selected?.name ?: "RESOURCE EDITOR") },
         text = {
             Column(Modifier.heightIn(max = 560.dp)) {
                 if (selected != null) {
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
                     Text(selected!!.resourceId + " • " + selected!!.packageName + ":string/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
-                    OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai string default") })
+                    OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type} default") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama resource") })
                     when {
                         loading -> Text("Membaca resources.arsc…")
                         error != null -> Text(error ?: "Gagal membaca resource")
-                        resources.isEmpty() -> Text("Tidak ada string resource bernama yang dapat diedit.")
+                        resources.isEmpty() -> Text("Tidak ada string, boolean, atau integer resource yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(resources.filter { it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) }, key = { it.resourceId }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
@@ -889,7 +889,7 @@ private fun StringResourceEditorDialog(
                 val item = selected ?: return@TextButton
                 saving = true
                 scope.launch {
-                    runCatching { BinaryResourceTool.updateStringResource(apkPath, item.packageName, item.name, value) }
+                    runCatching { BinaryResourceTool.updateEditableResource(apkPath, item.packageName, item.name, value) }
                         .onSuccess { onSaved(it) }
                         .onFailure { error = it.message ?: "Gagal menyimpan resource"; saving = false }
                 }
