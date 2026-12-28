@@ -7,6 +7,7 @@ import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.graphics.AndroidColor
 import com.reandroid.arsc.value.ValueType
+import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
 import java.io.File
 
@@ -119,7 +120,7 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer", "color", "float", "id")) continue
+                if (type !in setOf("string", "bool", "integer", "color", "float", "dimen", "fraction", "id")) continue
                 val name = resource.getName() ?: continue
                 val configIterator = resource.iterator()
                 while (configIterator.hasNext() && result.size < limit) {
@@ -130,6 +131,7 @@ object BinaryResourceTool {
                         "integer" -> entry.getValueAsInteger()?.toString() ?: ""
                         "color" -> entry.getValueAsColor()?.toHexString() ?: ""
                         "float" -> entry.getValueAsFloat()?.toString() ?: ""
+                        "dimen", "fraction" -> entry.getResValue()?.decodeValue() ?: ""
                         "id" -> entry.getValueAsReference()?.getHexId() ?: continue
                         else -> ""
                     }
@@ -179,6 +181,18 @@ object BinaryResourceTool {
                     require(parsed.isFinite()) { "Nilai float harus berupa angka terbatas" }
                     entry.setValueAsRaw(ValueType.FLOAT, java.lang.Float.floatToRawIntBits(parsed))
                 }
+                "dimen" -> {
+                    val encoded = ValueCoder.encode(value, ValueType.DIMENSION)
+                        ?: error("Dimension tidak valid. Contoh: 16dp, 12sp, atau 8px")
+                    require(!encoded.isError) { encoded.error ?: "Dimension tidak valid" }
+                    entry.setValueAsRaw(encoded.valueType, encoded.value)
+                }
+                "fraction" -> {
+                    val encoded = ValueCoder.encode(value, ValueType.FRACTION)
+                        ?: error("Fraction tidak valid. Contoh: 50% atau 75%p")
+                    require(!encoded.isError) { encoded.error ?: "Fraction tidak valid" }
+                    entry.setValueAsRaw(encoded.valueType, encoded.value)
+                }
                 "id" -> {
                     val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
                     val parsed = raw.toLongOrNull(16) ?: error("ID referensi harus hexadecimal")
@@ -213,12 +227,25 @@ object BinaryResourceTool {
                 "integer" -> checkEntry.getValueAsInteger()?.toString() ?: ""
                 "color" -> checkEntry.getValueAsColor()?.toHexString() ?: ""
                 "float" -> checkEntry.getValueAsFloat()?.toString() ?: ""
+                "dimen", "fraction" -> checkEntry.getResValue()?.decodeValue() ?: ""
                 "id" -> checkEntry.getValueAsReference()?.getHexId() ?: ""
                 else -> ""
             }
         }
         val expectedValue = when (resourceType) {
             "float" -> value.toFloatOrNull()?.toString() ?: error("Nilai float tidak valid")
+            "dimen" -> {
+                val encoded = ValueCoder.encode(value, ValueType.DIMENSION)
+                    ?: error("Dimension tidak valid")
+                require(!encoded.isError) { encoded.error ?: "Dimension tidak valid" }
+                ValueCoder.decode(encoded.valueType, encoded.value)
+            }
+            "fraction" -> {
+                val encoded = ValueCoder.encode(value, ValueType.FRACTION)
+                    ?: error("Fraction tidak valid")
+                require(!encoded.isError) { encoded.error ?: "Fraction tidak valid" }
+                ValueCoder.decode(encoded.valueType, encoded.value)
+            }
             "id" -> {
                 val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
                 val parsed = raw.toLongOrNull(16) ?: error("ID referensi tidak valid")
