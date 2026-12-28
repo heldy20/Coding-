@@ -457,7 +457,7 @@ object BinaryResourceTool {
                                 val numeric = replacement.trim().toLongOrNull()
                                     ?: error("Nilai enum/flag baru harus berupa integer desimal")
                                 require(numeric in 0..0xffffffffL) { "Nilai enum/flag di luar rentang" }
-                                val encoded = ValueCoder.encode(numeric.toString(), DataType.DEC)
+                                val encoded = ValueCoder.encode(numeric.toString(), ValueType.DEC)
                                     ?: error("Nilai enum/flag tidak dapat dienkode")
                                 require(!encoded.isError) { encoded.error ?: "Nilai enum/flag tidak valid" }
                                 map.setValue(encoded)
