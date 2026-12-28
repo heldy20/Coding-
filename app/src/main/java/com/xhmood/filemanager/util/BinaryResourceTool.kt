@@ -294,7 +294,7 @@ object BinaryResourceTool {
                 "color" -> checkEntry.getValueAsColor()?.toHexString() ?: ""
                 "float" -> checkEntry.getValueAsFloat()?.toString() ?: ""
                 "dimen", "fraction" -> checkEntry.getResValue()?.decodeValue() ?: ""
-                "array", "plurals", "style" -> {
+                "array", "plurals", "style", "attr" -> {
                     val maps = checkEntry.getResValueMapArray() ?: error("Isi resource kompleks hasil tidak ditemukan")
                     val lines = mutableListOf<String>()
                     val mapIterator = maps.iterator()
