@@ -201,7 +201,17 @@ object ApkArchiveEditor {
                 require(!entry.isDirectory) { "Pilih file, bukan folder" }
                 require(!output.exists()) { "File tujuan sudah ada" }
                 output.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Folder tujuan gagal dibuat" } }
-                zip.getInputStream(entry).use { input -> output.outputStream().use { input.copyTo(it) } }
+                var totalBytes = 0L
+                val buffer = ByteArray(8192)
+                zip.getInputStream(entry).use { input -> output.outputStream().use { out ->
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        require(totalBytes <= 512L * 1024L * 1024L) { "Ekstraksi file melebihi batas 512 MB" }
+                        out.write(buffer, 0, count)
+                    }
+                } }
             } else {
                 val matches = mutableListOf<ZipEntry>()
                 val iterator = zip.entries()
