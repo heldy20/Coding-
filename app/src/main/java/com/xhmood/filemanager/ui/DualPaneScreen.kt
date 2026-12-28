@@ -56,7 +56,7 @@ fun DualPaneScreen() {
     var apkInfoPath by remember { mutableStateOf<String?>(null) }
     var apkToolsPath by remember { mutableStateOf<String?>(null) }
     var archivePath by remember { mutableStateOf<String?>(null) }
-    var dexStringsPath by remember { mutableStateOf<String?>(null) }
+    var dexStringsPath by remember { mutableStateOf<String?>(null) }\n    var dexBrowserPath by remember { mutableStateOf<String?>(null) }
     var resultTitle by remember { mutableStateOf<String?>(null) }
     var resultText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Siap") }
@@ -297,7 +297,7 @@ fun DualPaneScreen() {
                     snackbar.showSnackbar(status)
                 }
             },
-            onStrings = { apkToolsPath = null; dexStringsPath = path },
+            onStrings = { apkToolsPath = null; dexStringsPath = path },\n            onDexBrowser = { apkToolsPath = null; dexBrowserPath = path },
             onHash = {
                 apkToolsPath = null
                 scope.launch {
@@ -511,7 +511,7 @@ private fun ApkFunctionsDialog(
                 ToolRow("Informasi APK", "Paket, versi, SDK, sertifikat", onInfo)
                 ToolRow("Jelajahi isi APK", "Buka daftar file di dalam arsip", onBrowse)
                 ToolRow("Ekstrak isi APK", "Ekstrak resource dan file ke folder", onExtract)
-                ToolRow("Pencari string DEX", "Cari teks yang tersimpan di classes.dex", onStrings)
+                ToolRow("DEX Class & Method Browser", "Jelajahi classes.dex, class, dan daftar method", onDexBrowser)\n                ToolRow("Pencari string DEX", "Cari teks yang tersimpan di classes.dex", onStrings)
                 ToolRow("Hitung SHA-256", "Periksa hash file APK", onHash)
                 Text(
                     "Alat analisis ini tidak menghapus proteksi, lisensi, atau verifikasi tanda tangan.",
