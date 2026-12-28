@@ -300,18 +300,58 @@ object BinaryResourceTool {
                         }
                         if (type == "array") maps.sort()
                     } else {
-                        val supplied = lines.associate { line ->
-                            val separator = line.indexOf('=')
-                            require(separator > 0) { "Setiap baris harus memakai format kunci=nilai" }
-                            line.substring(0, separator).trim() to line.substring(separator + 1)
+                        val updates = linkedMapOf<String, String>()
+                        val additions = linkedMapOf<String, String>()
+                        val removals = linkedSetOf<String>()
+                        lines.forEach { line ->
+                            when {
+                                line.startsWith("-") -> {
+                                    val key = line.substring(1).trim()
+                                    require(key.isNotBlank() && removals.add(key)) { "Kunci hapus kosong atau duplikat" }
+                                }
+                                line.startsWith("+") -> {
+                                    val separator = line.indexOf('=')
+                                    require(separator > 1) { "Format tambah: +nama=nilai" }
+                                    val key = line.substring(1, separator).trim()
+                                    require(key.isNotBlank() && !additions.containsKey(key)) { "Nama baru kosong atau duplikat" }
+                                    additions[key] = line.substring(separator + 1)
+                                }
+                                else -> {
+                                    val separator = line.indexOf('=')
+                                    require(separator > 0) { "Gunakan nama=nilai, +nama=nilai, atau -nama" }
+                                    val key = line.substring(0, separator).trim()
+                                    require(key.isNotBlank() && !updates.containsKey(key)) { "Kunci kosong atau duplikat" }
+                                    updates[key] = line.substring(separator + 1)
+                                }
+                            }
                         }
-                        val existing = mutableSetOf<String>()
+                        require(removals.intersect(updates.keys + additions.keys).isEmpty()) {
+                            "Kunci yang sama tidak boleh diubah, ditambah, dan dihapus"
+                        }
+                        val existingByKey = linkedMapOf<String, ResValueMap>()
                         val mapIterator = maps.iterator()
                         while (mapIterator.hasNext()) {
                             val map = mapIterator.next()
                             val key = map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
-                            existing += key
-                            val replacement = supplied[key] ?: continue
+                            require(!existingByKey.containsKey(key)) { "Kunci resource duplikat: $key" }
+                            existingByKey[key] = map
+                        }
+                        require(removals.all { existingByKey.containsKey(it) }) { "Kunci yang akan dihapus tidak ditemukan" }
+                        require(updates.keys.all { existingByKey.containsKey(it) }) { "Kunci edit tidak ditemukan" }
+                        require(additions.keys.none { newKey -> existingByKey.keys.any { it.equals(newKey, true) } }) {
+                            "Nama resource yang ditambahkan sudah ada"
+                        }
+                        if (type == "attr") {
+                            require(removals.none { existingByKey[it]?.getAttributeType() == AttributeType.FORMATS }) {
+                                "Format attr wajib dipertahankan"
+                            }
+                            require(additions.isEmpty() || AttributeBag.create(entry)?.isEnumOrFlag() == true) {
+                                "Penambahan pilihan hanya didukung untuk attr enum/flag"
+                            }
+                        }
+                        removals.forEach { key -> maps.remove(existingByKey.getValue(key)) }
+                        updates.forEach { (key, replacement) ->
+                            val map = existingByKey.getValue(key)
                             if (type == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
                                 val formats = AttributeDataFormat.parseValueTypes(replacement)
                                     ?: error("Format attr tidak valid. Gunakan string|integer|bool|reference|color|float|dimension|fraction|any")
@@ -319,19 +359,36 @@ object BinaryResourceTool {
                                     ?: error("Format attr tidak dapat dienkode")
                                 require(!encoded.isError) { encoded.error ?: "Format attr tidak valid" }
                                 map.setValue(encoded)
+                            } else if (type == "attr") {
+                                val attributeBag = AttributeBag.create(entry)
+                                    ?: error("Definisi format attribute tidak ditemukan")
+                                val encoded = attributeBag.encode(replacement)
+                                require(!encoded.isError) { encoded.error ?: "Nilai attr tidak valid" }
+                                map.setValue(encoded)
                             } else {
-                                val encoded = if (type == "attr") {
-                                    val attributeBag = AttributeBag.create(entry)
-                                        ?: error("Definisi format attribute tidak ditemukan")
-                                    attributeBag.encode(replacement)
-                                } else ValueCoder.encode(replacement)
-                                val result = encoded ?: error("Nilai tidak valid untuk $key")
-                                require(!result.isError) { result.error ?: "Nilai tidak valid untuk $key" }
-                                map.setValue(result)
+                                val encoded = map.encodeStyle(true, key, replacement)
+                                require(!encoded.isError) { encoded.error ?: "Nilai style tidak valid untuk $key" }
+                                map.setValue(encoded)
                             }
                         }
-                        require(supplied.keys.all { it in existing }) { "Kunci baru belum didukung untuk style/attr" }
-                        require(existing.all { it in supplied }) { "Semua elemen style/attr harus tetap disertakan" }
+                        additions.forEach { (key, replacement) ->
+                            val map = maps.createNext()
+                            if (type == "style") {
+                                val encoded = map.encodeStyle(true, key, replacement)
+                                require(!encoded.isError) { encoded.error ?: "Entri style baru tidak valid: $key" }
+                                map.setValue(encoded)
+                            } else {
+                                val nameEntry = map.encodeAttrName(key)
+                                    ?: error("Nama enum/flag tidak dikenali sebagai resource attr: $key")
+                                val numeric = replacement.trim().toLongOrNull()
+                                    ?: error("Nilai enum/flag baru harus berupa integer desimal")
+                                require(numeric in 0..0xffffffffL) { "Nilai enum/flag di luar rentang" }
+                                val encoded = ValueCoder.encode(numeric.toString(), DataType.DEC)
+                                    ?: error("Nilai enum/flag tidak dapat dienkode")
+                                require(!encoded.isError) { encoded.error ?: "Nilai enum/flag tidak valid" }
+                                map.setValue(encoded)
+                            }
+                        }
                     }
                 }
                 "id" -> {
