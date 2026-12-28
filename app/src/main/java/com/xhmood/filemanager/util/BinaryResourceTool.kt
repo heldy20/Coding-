@@ -140,6 +140,7 @@ object BinaryResourceTool {
     suspend fun updateEditableResource(
         apkPath: String,
         packageName: String,
+        resourceType: String,
         resourceName: String,
         value: String
     ): File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -150,8 +151,8 @@ object BinaryResourceTool {
         val output = File(source.parentFile, source.nameWithoutExtension + "_resources_edited.apk")
         ApkModule.loadApkFile(source).use { module ->
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
-            val resource = table.getResource(packageName, "string", resourceName)
-                ?: error("String resource tidak ditemukan")
+            val resource = table.getResource(packageName, resourceType, resourceName)
+                ?: error("Resource tidak ditemukan")
             val entry = resource.get() ?: error("Resource tidak memiliki konfigurasi nilai")
             when (resource.getType()) {
                 "string" -> entry.setDataAsString(value)
@@ -182,8 +183,8 @@ object BinaryResourceTool {
         require(output.isFile && output.length() > 0L) { "APK hasil resource tidak terbentuk" }
         val verifiedValue = ApkModule.loadApkFile(output).use { checkModule ->
             val checkTable = checkModule.getTableBlock(false) ?: error("Tabel resource hasil tidak ditemukan")
-            val checkResource = checkTable.getResource(packageName, "string", resourceName)
-                ?: error("String resource hasil tidak ditemukan")
+            val checkResource = checkTable.getResource(packageName, resourceType, resourceName)
+                ?: error("Resource hasil tidak ditemukan")
             val checkEntry = checkResource.get() ?: error("Konfigurasi resource hasil tidak ditemukan")
             when (checkResource.getType()) {
                 "string" -> checkEntry.getDataAsString() ?: ""
