@@ -55,9 +55,6 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
         loading = false
     }
 
-    fun refreshSmali(dir: File) {
-        smaliFiles = dir.walkTopDown().filter { it.isFile && it.extension.equals("smali", true) }.sortedBy { it.relativeTo(dir).path }.toList()
-    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) { if (dirty) { closeAfterDiscard = true; confirmDiscard = true } else onDismiss() } },
@@ -132,10 +129,15 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                                                     val dir = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
                                                     if (dir.exists()) dir.deleteRecursively()
                                                     DexSmaliTool.disassembleApkEntry(path, entry, dir)
+                                                    val files = dir.walkTopDown()
+                                                        .filter { it.isFile && it.extension.equals("smali", true) }
+                                                        .sortedBy { it.relativeTo(dir).path }
+                                                        .toList()
+                                                    dir to files
                                                 }
-                                            }.onSuccess { dir ->
-                                                workspace = dir.parentFile
-                                                refreshSmali(dir)
+                                            }.onSuccess { result ->
+                                                workspace = result.first.parentFile
+                                                smaliFiles = result.second
                                                 message = "Disassembly selesai. Pilih class untuk mengedit."
                                             }.onFailure {
                                                 error = it.message ?: "Disassembly gagal"
@@ -156,12 +158,16 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                         LazyColumn(Modifier.weight(1f, fill = false)) {
                             items(smaliFiles.filter { it.relativeTo(workspace!!.resolve("smali")).path.contains(query, true) }, key = { it.absolutePath }) { file ->
                                 Column(Modifier.fillMaxWidth().clickable {
-                                    selectedFile = file
-                                    source = runCatching { file.readText(Charsets.UTF_8) }.getOrElse {
-                                        error = it.message ?: "Tidak dapat membuka Smali"
-                                        ""
+                                    if (!busy) {
+                                        selectedFile = file
+                                        busy = true
+                                        scope.launch {
+                                            runCatching { withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) } }
+                                                .onSuccess { source = it; dirty = false; error = null }
+                                                .onFailure { error = it.message ?: "Tidak dapat membuka Smali"; selectedFile = null }
+                                            busy = false
+                                        }
                                     }
-                                    dirty = false
                                 }.padding(vertical = 7.dp)) {
                                     Text(file.relativeTo(workspace!!.resolve("smali")).path, style = MaterialTheme.typography.bodySmall)
                                     Text("${file.length()} byte", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
