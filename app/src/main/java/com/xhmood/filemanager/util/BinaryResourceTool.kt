@@ -10,14 +10,19 @@ import java.io.File
 
 data class ResourceTableInfo(
     val packageCount: Int,
-    val resourceEntryCount: Int
+    val resourceEntryCount: Int,
+    val entries: List<String>
 ) {
     fun asText(): String = buildString {
         appendLine("RESOURCE TABLE (resources.arsc)")
         appendLine("Paket resource: $packageCount")
         appendLine("Entri resource: $resourceEntryCount")
+        appendLine("Daftar nama / ID resource (maksimal 500):")
         appendLine()
-        append("Ini adalah hasil pembacaan tabel resource terstruktur, bukan HEX mentah.")
+        entries.forEach { appendLine(it) }
+        if (resourceEntryCount > entries.size) {
+            appendLine("... ${resourceEntryCount - entries.size} entri lainnya tidak ditampilkan.")
+        }
     }
 }
 
@@ -96,12 +101,25 @@ object BinaryResourceTool {
         ApkModule.loadApkFile(File(apkPath)).use { module ->
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan atau tidak dapat dibaca")
             var count = 0
+            val rows = mutableListOf<String>()
             val iterator = table.getResources()
             while (iterator.hasNext()) {
-                iterator.next()
+                val resource = iterator.next()
                 count++
+                if (rows.size < 500) {
+                    val strings = mutableListOf<String>()
+                    val values = resource.getStringValues()
+                    while (values.hasNext() && strings.size < 3) {
+                        strings += values.next()
+                    }
+                    val label = resource.getPackageName() + ":" +
+                        (resource.getType() ?: "unknown") + "/" +
+                        (resource.getName() ?: "(unnamed)")
+                    val valueText = if (strings.isEmpty()) "" else " = " + strings.joinToString(" | ")
+                    rows += resource.getHexId() + "  " + label + valueText
+                }
             }
-            return ResourceTableInfo(table.size(), count)
+            return ResourceTableInfo(table.size(), count, rows)
         }
     }
 }
