@@ -321,7 +321,18 @@ fun DualPaneScreen() {
     }
 
     archivePath?.let { path ->
-        ArchiveBrowserDialog(path = path, onDismiss = { archivePath = null }, onOpenEntry = { archiveEntryName = it })
+        ArchiveBrowserDialog(
+            path = path,
+            onDismiss = { archivePath = null },
+            onOpenEntry = { entry ->
+                if (entry.matches(Regex("classes[0-9]*\\.dex"))) {
+                    archivePath = null
+                    dexBrowserPath = path
+                } else {
+                    archiveEntryName = entry
+                }
+            }
+        )
     }
 
     archiveEntryName?.let { entryName ->
