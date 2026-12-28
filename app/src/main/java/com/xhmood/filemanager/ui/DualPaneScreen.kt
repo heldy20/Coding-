@@ -622,10 +622,15 @@ private fun ArchiveEntryEditorDialog(
     var loading by remember(apkPath, entryName) { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
+    var binaryPreview by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
     LaunchedEffect(apkPath, entryName) {
         runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
             .onSuccess { content = it }
-            .onFailure { error = it.message ?: "File tidak dapat dibuka sebagai teks" }
+            .onFailure {
+                runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
+                    .onSuccess { binaryPreview = it }
+                    .onFailure { error = it.message ?: "File tidak dapat dibuka" }
+            }
         loading = false
     }
     AlertDialog(
@@ -636,7 +641,14 @@ private fun ArchiveEntryEditorDialog(
                 Text(entryName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
                     loading -> Text("Membuka file…")
-                    error != null -> Text(error ?: "Format tidak didukung")
+                    error != null -> Text(error ?: "File tidak dapat dibuka")
+                    binaryPreview != null -> {
+                        Text("Format biner • mode lihat saja (HEX)", style = MaterialTheme.typography.labelMedium)
+                        androidx.compose.foundation.rememberScrollState().let { scroll ->
+                            androidx.compose.foundation.verticalScroll(scroll)
+                            Text(binaryPreview ?: "", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     else -> OutlinedTextField(
                         value = content,
                         onValueChange = { content = it },
@@ -660,7 +672,7 @@ private fun ArchiveEntryEditorDialog(
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
                     },
-                    enabled = !loading && error == null && !saving
+                    enabled = !loading && error == null && binaryPreview == null && !saving
                 ) { Text("SIMPAN APK") }
             }
         }
