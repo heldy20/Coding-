@@ -688,6 +688,7 @@ private fun ArchiveEntryEditorDialog(
     var previewTitle by remember(apkPath, entryName) { mutableStateOf("Pratinjau HEX") }
     var binaryXml by remember(apkPath, entryName) { mutableStateOf(false) }
     var xmlLoaded by remember(apkPath, entryName) { mutableStateOf(false) }
+    var showStringResources by remember(apkPath, entryName) { mutableStateOf(false) }
 
     LaunchedEffect(apkPath, entryName) {
         val extension = entryName.substringAfterLast('.', "").lowercase()
@@ -757,6 +758,11 @@ private fun ArchiveEntryEditorDialog(
                     }
                     preview != null -> {
                         Text(previewTitle, style = MaterialTheme.typography.labelMedium)
+                        if (entryName.substringAfterLast('.', "").equals("arsc", true)) {
+                            TextButton(onClick = { showStringResources = true }) {
+                                Text("BUKA EDITOR STRING RESOURCE")
+                            }
+                        }
                         val scroll = androidx.compose.foundation.rememberScrollState()
                         Text(preview ?: "", modifier = Modifier.heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
                     }
@@ -799,6 +805,82 @@ private fun ArchiveEntryEditorDialog(
                 ) { Text("SIMPAN APK") }
             }
         }
+    )
+    if (showStringResources) {
+        StringResourceEditorDialog(
+            apkPath = apkPath,
+            onDismiss = { showStringResources = false },
+            onSaved = { output -> showStringResources = false; onSaved(output) }
+        )
+    }
+}
+
+@Composable
+private fun StringResourceEditorDialog(
+    apkPath: String,
+    onDismiss: () -> Unit,
+    onSaved: (File) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var resources by remember(apkPath) { mutableStateOf<List<com.xhmood.filemanager.util.StringResourceItem>>(emptyList()) }
+    var selected by remember(apkPath) { mutableStateOf<com.xhmood.filemanager.util.StringResourceItem?>(null) }
+    var value by remember(apkPath) { mutableStateOf("") }
+    var query by remember(apkPath) { mutableStateOf("") }
+    var loading by remember(apkPath) { mutableStateOf(true) }
+    var saving by remember(apkPath) { mutableStateOf(false) }
+    var error by remember(apkPath) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(apkPath) {
+        runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listStringResources(apkPath, 1000) } }
+            .onSuccess { resources = it }
+            .onFailure { error = it.message ?: "Resource string tidak dapat dibaca" }
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(selected?.name ?: "STRING RESOURCES") },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp)) {
+                if (selected != null) {
+                    TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
+                    Text(selected!!.resourceId + " • " + selected!!.packageName + ":string/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
+                    OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai string default") })
+                } else {
+                    OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama resource") })
+                    when {
+                        loading -> Text("Membaca resources.arsc…")
+                        error != null -> Text(error ?: "Gagal membaca resource")
+                        resources.isEmpty() -> Text("Tidak ada string resource bernama yang dapat diedit.")
+                        else -> LazyColumn(Modifier.weight(1f, fill = false)) {
+                            items(resources.filter { it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) }, key = { it.resourceId }) { item ->
+                                TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(item.name, style = MaterialTheme.typography.bodySmall)
+                                        Text(item.resourceId + " • " + item.value.take(90), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+                if (saving) Text("Menyimpan tabel resource…", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected != null && !saving && error == null, onClick = {
+                val item = selected ?: return@TextButton
+                saving = true
+                scope.launch {
+                    runCatching { BinaryResourceTool.updateStringResource(apkPath, item.packageName, item.name, value) }
+                        .onSuccess { onSaved(it) }
+                        .onFailure { error = it.message ?: "Gagal menyimpan resource"; saving = false }
+                }
+            }) { Text("SIMPAN APK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("TUTUP") } }
     )
 }
 
