@@ -24,6 +24,44 @@ object ApkArchiveEditor {
         }
     }
 
+
+    suspend fun readHexPreview(apkPath: String, entryName: String, maxBytes: Int = 4096): String = withContext(Dispatchers.IO) {
+        ZipFile(apkPath).use { zip ->
+            val entry = zip.getEntry(entryName) ?: error("File tidak ditemukan di APK")
+            require(!entry.isDirectory) { "Folder tidak dapat dibuka sebagai file" }
+            val bytes = zip.getInputStream(entry).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                var remaining = maxBytes
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (count <= 0) break
+                    out.write(buffer, 0, count)
+                    remaining -= count
+                }
+                out.toByteArray()
+            }
+            buildString {
+                append("HEX VIEW • ").append(entry.size).append(" byte")
+                if (entry.size > bytes.size) append(" • pratinjau ").append(bytes.size).append(" byte pertama")
+                append('\n')
+                bytes.indices.step(16).forEach { offset ->
+                    append("%08X  ".format(offset))
+                    val end = minOf(offset + 16, bytes.size)
+                    for (i in offset until offset + 16) {
+                        if (i < end) append("%02X ".format(bytes[i].toInt() and 0xFF)) else append("   ")
+                    }
+                    append(" ")
+                    for (i in offset until end) {
+                        val v = bytes[i].toInt() and 0xFF
+                        append(if (v in 32..126) v.toChar() else '.')
+                    }
+                    append('\n')
+                }
+            }
+        }
+    }
+
     suspend fun replaceTextEntry(apkPath: String, entryName: String, text: String): File = withContext(Dispatchers.IO) {
         require(text.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_BYTES) { "Teks melebihi batas 2 MB" }
         val source = File(apkPath)
