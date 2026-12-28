@@ -229,11 +229,13 @@ object ApkArchiveEditor {
                     while (entries.hasMoreElements()) {
                         val old = entries.nextElement()
                         if (isStaleSignatureEntry(old.name)) continue
-                        if (old.name == sourceEntryName) {
+                        val matchesSource = old.name == sourceEntryName ||
+                            (sourceEntryName?.endsWith("/") == true && old.name.startsWith(sourceEntryName))
+                        if (matchesSource) {
                             foundSource = true
                             if (targetEntryName == null) continue
                         }
-                        val nextName = if (old.name == sourceEntryName) targetEntryName!! else old.name
+                        val nextName = if (matchesSource) targetEntryName!! else old.name
                         require(nextName != targetEntryName || !foundTarget) { "Nama entri tujuan sudah ada" }
                         if (nextName == targetEntryName) foundTarget = true
                         val fresh = ZipEntry(nextName).apply {
