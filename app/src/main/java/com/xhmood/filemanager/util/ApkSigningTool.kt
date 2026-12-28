@@ -1,6 +1,7 @@
 package com.xhmood.filemanager.util
 
 import com.android.apksig.ApkSigner
+import com.android.apksig.ApkVerifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,7 +27,7 @@ object ApkSigningTool {
         require(keyAlias.isNotBlank()) { "Alias sertifikat wajib diisi" }
         outputApk.parentFile?.let { require(it.exists() || it.mkdirs()) { "Folder output tidak dapat dibuat" } }
 
-        val keyStore = KeyStore.getInstance(KeyStore.getDefaultType())
+        val keyStoreType = if (keystoreFile.extension.equals("p12", true) || keystoreFile.extension.equals("pfx", true)) "PKCS12" else "JKS"\n        val keyStore = KeyStore.getInstance(keyStoreType)
         FileInputStream(keystoreFile).use { keyStore.load(it, storePassword) }
         val privateKey = keyStore.getKey(keyAlias, keyPassword) as? PrivateKey
             ?: error("Alias tidak berisi private key")
