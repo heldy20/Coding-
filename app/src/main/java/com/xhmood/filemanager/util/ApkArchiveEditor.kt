@@ -140,7 +140,7 @@ object ApkArchiveEditor {
 
     private fun isStaleSignatureEntry(name: String): Boolean {
         val upper = name.uppercase(java.util.Locale.ROOT)
-        if (!upper.startsWith("META-INF/") || upper.substringAfterLast('/').contains('/')) return false
+        if (!upper.startsWith("META-INF/") || upper.removePrefix("META-INF/").contains('/')) return false
         val leaf = upper.substringAfterLast('/')
         return leaf == "MANIFEST.MF" || leaf.endsWith(".SF") ||
             leaf.endsWith(".RSA") || leaf.endsWith(".DSA") || leaf.endsWith(".EC")
