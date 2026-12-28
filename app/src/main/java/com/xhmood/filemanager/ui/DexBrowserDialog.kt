@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
+fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var dexEntries by remember(path) { mutableStateOf<List<String>>(emptyList()) }
@@ -190,7 +190,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                                                 ApkArchiveEditor.replaceFileEntry(path, selectedDex!!, out)
                                             }
                                         }.onSuccess {
-                                            message = "DEX dirakit dan dimasukkan ke APK salinan: ${it.absolutePath}. APK perlu ditandatangani ulang."
+                                            onModified(it)
                                         }.onFailure { error = it.message ?: "Assembly / penggantian DEX gagal" }
                                         busy = false
                                     }
