@@ -64,7 +64,19 @@ object BinaryResourceTool {
             val entry = zip.getEntry(entryPath) ?: error("Entri XML tidak ditemukan")
             require(!entry.isDirectory) { "Entri XML adalah folder" }
             if (entry.size > 4L * 1024L * 1024L) return null
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            val bytes = zip.getInputStream(entry).use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 4 * 1024 * 1024) return null
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
             if (bytes.isEmpty()) return null
             var offset = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
             while (offset < bytes.size && bytes[offset].toInt().toChar().isWhitespace()) offset++
