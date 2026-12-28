@@ -609,6 +609,31 @@ private data class ArchiveBrowserRow(
 @Composable
 private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> Unit, onOpenEntry: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            operationBusy = true
+            scope.launch {
+                var temp: File? = null
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
+                        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\\\').ifBlank { "imported_file" }
+                        temp = File(context.cacheDir, "xhmood_import_${System.nanoTime()}")
+                        context.contentResolver.openInputStream(uri)?.use { input -> temp!!.outputStream().use { input.copyTo(it) } }
+                            ?: error("File sumber tidak dapat dibaca")
+                        val target = if (folder.isEmpty()) safeName else folder.trimEnd('/') + "/" + safeName
+                        ApkArchiveEditor.addFileEntry(path, target, temp!!)
+                    }
+                }.onSuccess { output -> onModified(output) }
+                    .onFailure { operationError = it.message ?: "Gagal menambahkan file" }
+                temp?.delete()
+                operationBusy = false
+            }
+        }
+    }
     var entries by remember(path) { mutableStateOf<List<ArchiveEntryInfo>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
@@ -659,6 +684,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                     Text(folder.ifEmpty { "/" }, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
+                TextButton(onClick = { addFileLauncher.launch("*/*") }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
