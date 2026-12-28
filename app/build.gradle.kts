@@ -27,5 +27,7 @@ dependencies {
  implementation("org.smali:dexlib2:2.5.2")
  implementation("org.smali:baksmali:2.5.2")
  implementation("org.smali:smali:2.5.2")
+ // Official APK signing library; uses a keystore supplied by the app owner.
+ implementation("com.android.tools.build:apksig:8.7.3")
  debugImplementation("androidx.compose.ui:ui-tooling:1.7.6")
 }
