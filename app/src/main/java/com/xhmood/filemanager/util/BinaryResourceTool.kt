@@ -7,6 +7,7 @@ import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlDocument
 import com.reandroid.graphics.AndroidColor
 import com.reandroid.arsc.value.ValueType
+import com.reandroid.arsc.value.ResValueMap
 import com.reandroid.arsc.coder.ValueCoder
 import java.io.StringReader
 import java.io.File
@@ -120,12 +121,26 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer", "color", "float", "dimen", "fraction", "id")) continue
+                if (type !in setOf("string", "bool", "integer", "color", "float", "dimen", "fraction", "id", "array", "plurals", "style")) continue
                 val name = resource.getName() ?: continue
                 val configIterator = resource.iterator()
                 while (configIterator.hasNext() && result.size < limit) {
                     val entry = configIterator.next()
-                    val value = when (type) {
+                    val value = if (entry.isComplex()) {
+                        val maps = entry.getResValueMapArray() ?: continue
+                        val lines = mutableListOf<String>()
+                        val mapIterator = maps.iterator()
+                        while (mapIterator.hasNext() && lines.size < 1000) {
+                            val map = mapIterator.next()
+                            val key = when (type) {
+                                "array" -> map.getArrayIndex().toString()
+                                "plurals" -> map.getAttributeType()?.name ?: continue
+                                else -> map.decodeName(true) ?: continue
+                            }
+                            lines += "$key=${map.decodeValue() ?: ""}"
+                        }
+                        lines.joinToString("\n")
+                    } else when (type) {
                         "string" -> entry.getValueAsString() ?: ""
                         "bool" -> entry.getValueAsBoolean()?.toString() ?: ""
                         "integer" -> entry.getValueAsInteger()?.toString() ?: ""
@@ -193,6 +208,32 @@ object BinaryResourceTool {
                     require(!encoded.isError) { encoded.error ?: "Fraction tidak valid" }
                     entry.setValueAsRaw(encoded.valueType, encoded.value)
                 }
+                "array", "plurals", "style" -> {
+                    require(entry.isComplex()) { "Resource kompleks tidak valid" }
+                    val maps = entry.getResValueMapArray() ?: error("Isi resource kompleks tidak ditemukan")
+                    val supplied = value.lineSequence().filter { it.isNotBlank() }.associate { line ->
+                        val separator = line.indexOf('=')
+                        require(separator > 0) { "Setiap baris harus memakai format kunci=nilai" }
+                        line.substring(0, separator).trim() to line.substring(separator + 1)
+                    }
+                    require(supplied.isNotEmpty()) { "Isi resource tidak boleh kosong" }
+                    val existing = mutableSetOf<String>()
+                    val mapIterator = maps.iterator()
+                    while (mapIterator.hasNext()) {
+                        val map = mapIterator.next()
+                        val key = when (resource.getType()) {
+                            "array" -> map.getArrayIndex().toString()
+                            "plurals" -> map.getAttributeType()?.name
+                            else -> map.decodeName(true)
+                        } ?: continue
+                        existing += key
+                        val replacement = supplied[key] ?: continue
+                        val encoded = ValueCoder.encode(replacement) ?: error("Nilai tidak valid untuk $key")
+                        require(!encoded.isError) { encoded.getError() ?: "Nilai tidak valid untuk $key" }
+                        map.setValue(encoded)
+                    }
+                    require(supplied.keys.all { it in existing }) { "Kunci baru tidak didukung; hanya nilai elemen yang sudah ada dapat diedit" }
+                }
                 "id" -> {
                     val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
                     val parsed = raw.toLongOrNull(16) ?: error("ID referensi harus hexadecimal")
@@ -228,6 +269,21 @@ object BinaryResourceTool {
                 "color" -> checkEntry.getValueAsColor()?.toHexString() ?: ""
                 "float" -> checkEntry.getValueAsFloat()?.toString() ?: ""
                 "dimen", "fraction" -> checkEntry.getResValue()?.decodeValue() ?: ""
+                "array", "plurals", "style" -> {
+                    val maps = checkEntry.getResValueMapArray() ?: error("Isi resource kompleks hasil tidak ditemukan")
+                    val lines = mutableListOf<String>()
+                    val mapIterator = maps.iterator()
+                    while (mapIterator.hasNext()) {
+                        val map = mapIterator.next()
+                        val key = when (resourceType) {
+                            "array" -> map.getArrayIndex().toString()
+                            "plurals" -> map.getAttributeType()?.name ?: continue
+                            else -> map.decodeName(true) ?: continue
+                        }
+                        lines += "$key=${map.decodeValue() ?: ""}"
+                    }
+                    lines.joinToString("\n")
+                }
                 "id" -> checkEntry.getValueAsReference()?.getHexId() ?: ""
                 else -> ""
             }
