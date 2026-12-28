@@ -238,14 +238,17 @@ object BinaryResourceTool {
                         val replacement = supplied[key] ?: continue
                         if (resource.getType() == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
                             val formats = AttributeDataFormat.parseValueTypes(replacement)
-                                ?: error("Format attr tidak valid. Gunakan string|integer|boolean|reference|color|float|dimension|fraction|any")
+                                ?: error("Format attr tidak valid. Gunakan string|integer|bool|reference|color|float|dimension|fraction|any")
                             val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), DataType.DEC)
                                 ?: error("Format attr tidak dapat dienkode")
                             require(!encoded.isError) { encoded.getError() ?: "Format attr tidak valid" }
                             map.setValue(encoded)
                         } else {
                             val encoded = if (resource.getType() == "attr") {
-                                ValueCoder.encode(replacement, DataType.DEC, DataType.HEX)
+                                require(replacement.trim().toIntOrNull() != null) {
+                                    "Nilai enum/flag harus berupa integer desimal"
+                                }
+                                ValueCoder.encode(replacement.trim(), DataType.DEC)
                             } else {
                                 ValueCoder.encode(replacement)
                             } ?: error("Nilai tidak valid untuk $key")
