@@ -137,7 +137,6 @@ object ApkArchiveEditor {
                         val entries = zip.entries()
                         while (entries.hasMoreElements()) {
                             val old = entries.nextElement()
-                        if (isStaleSignatureEntry(old.name)) continue
                             // A modified APK cannot retain its original v1 signature metadata.
                             if (isStaleSignatureEntry(old.name)) continue
                             require(old.name != entryName || !replaced) { "Arsip memiliki nama entri duplikat" }
@@ -229,6 +228,7 @@ object ApkArchiveEditor {
                     val entries = zip.entries()
                     while (entries.hasMoreElements()) {
                         val old = entries.nextElement()
+                        if (isStaleSignatureEntry(old.name)) continue
                         if (old.name == sourceEntryName) {
                             foundSource = true
                             if (targetEntryName == null) continue
