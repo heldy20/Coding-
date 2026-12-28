@@ -752,6 +752,78 @@ private fun ArchiveEntryEditorDialog(
 }
 
 @Composable
+
+@Composable
+private fun ApkSigningDialog(
+    unsignedApkPath: String,
+    onDismiss: () -> Unit,
+    onSigned: (File) -> Unit,
+    onError: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var keystoreUri by remember(unsignedApkPath) { mutableStateOf<Uri?>(null) }
+    var alias by remember(unsignedApkPath) { mutableStateOf("") }
+    var storePassword by remember(unsignedApkPath) { mutableStateOf("") }
+    var keyPassword by remember(unsignedApkPath) { mutableStateOf("") }
+    var busy by remember(unsignedApkPath) { mutableStateOf(false) }
+    var error by remember(unsignedApkPath) { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        keystoreUri = uri
+        error = null
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("TANDA TANGANI APK") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp)) {
+                Text("Pilih keystore milikmu. Kunci dan password tidak disimpan oleh XHMOOD.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                    Text(if (keystoreUri == null) "PILIH KEYSTORE" else "GANTI KEYSTORE")
+                }
+                OutlinedTextField(alias, { alias = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Alias") })
+                OutlinedTextField(storePassword, { storePassword = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password keystore") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                OutlinedTextField(keyPassword, { keyPassword = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password private key") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                if (busy) Text("Menandatangani APK…", style = MaterialTheme.typography.labelSmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && keystoreUri != null && alias.isNotBlank() && storePassword.isNotEmpty() && keyPassword.isNotEmpty(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val uri = requireNotNull(keystoreUri)
+                                val tempKey = File(context.cacheDir, "xhmood-keystore-temp")
+                                context.contentResolver.openInputStream(uri)?.use { source ->
+                                    tempKey.outputStream().use { target -> source.copyTo(target) }
+                                } ?: error("Keystore tidak dapat dibaca")
+                                try {
+                                    val unsigned = File(unsignedApkPath)
+                                    val output = File(unsigned.parentFile, unsigned.nameWithoutExtension + "_signed.apk")
+                                    ApkSigningTool.sign(unsigned, tempKey, storePassword.toCharArray(), alias.trim(), keyPassword.toCharArray(), output)
+                                } finally {
+                                    tempKey.delete()
+                                }
+                            }
+                        }.onSuccess { onSigned(it) }
+                            .onFailure {
+                                error = it.message ?: "Penandatanganan gagal"
+                                onError(error!!)
+                                busy = false
+                            }
+                    }
+                }
+            ) { Text("TANDA TANGANI") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("BATAL") } }
+    )
+}
+
 private fun DexStringsDialog(path: String, onDismiss: () -> Unit) {
     var strings by remember(path) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
