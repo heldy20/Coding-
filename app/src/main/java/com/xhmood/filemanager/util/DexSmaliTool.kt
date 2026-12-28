@@ -33,7 +33,7 @@ object DexSmaliTool {
             accessorComments = true
             implicitReferences = false
         }
-        check(Baksmali.disassembleDexFile(dex, sourceDir.absolutePath, 2, options)) { "Disassembly DEX gagal" }
+        check(Baksmali.disassembleDexFile(dex, sourceDir, 2, options)) { "Disassembly DEX gagal" }
         return sourceDir
     }
 
