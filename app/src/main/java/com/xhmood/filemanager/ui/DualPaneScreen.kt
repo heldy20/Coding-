@@ -1280,7 +1280,7 @@ private fun StringResourceEditorDialog(
     var error by remember(apkPath) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(apkPath) {
-        runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listEditableResources(apkPath, 1000) } }
+        runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.listEditableResources(apkPath, 10000) } }
             .onSuccess { resources = it }
             .onFailure { error = it.message ?: "Resource tidak dapat dibaca" }
         loading = false
@@ -1307,6 +1307,11 @@ private fun StringResourceEditorDialog(
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type}") })
                 } else {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
+                    Text(
+                        "Menampilkan hingga 10.000 konfigurasi resource yang didukung.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Semua", "string", "bool", "integer", "color", "float", "dimen", "fraction", "array", "plurals", "style", "attr", "id").forEach { type ->
                             FilterChip(selected = typeFilter == type, onClick = { typeFilter = type }, label = { Text(type) })
