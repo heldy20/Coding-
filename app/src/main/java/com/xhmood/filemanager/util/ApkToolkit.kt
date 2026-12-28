@@ -95,31 +95,82 @@ object ApkToolkit {
     }
 
     suspend fun extract(path: String, destination: String): Int = withContext(Dispatchers.IO) {
-        val root = File(destination)
-        if (!root.exists() && !root.mkdirs()) error("Folder tujuan tidak dapat dibuat")
-        val rootPath = root.canonicalPath + File.separator
+        val source = File(path)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val root = File(destination).absoluteFile
+        require(!root.exists()) { "Folder hasil sudah ada; ekstraksi dibatalkan agar file lama tidak tertimpa" }
+        val parent = root.parentFile ?: error("Folder induk tujuan tidak tersedia")
+        require(parent.isDirectory || parent.mkdirs()) { "Folder induk tujuan tidak dapat dibuat" }
+        val staging = File(parent, ".${root.name}.xhmood-${System.nanoTime()}.tmp")
+        require(staging.mkdir()) { "Folder sementara ekstraksi tidak dapat dibuat" }
+        val rootPath = staging.canonicalPath + File.separator
+        val seen = mutableSetOf<String>()
         var extracted = 0
-        ZipFile(path).use { zip ->
-            val entries = zip.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                val output = File(root, entry.name)
-                val canonical = output.canonicalPath
-                require(canonical.startsWith(rootPath) || canonical == root.canonicalPath) {
-                    "Arsip berisi jalur file yang tidak aman"
-                }
-                if (entry.isDirectory) {
-                    if (!output.exists() && !output.mkdirs()) error("Gagal membuat folder")
-                } else {
-                    output.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Gagal membuat folder") }
-                    zip.getInputStream(entry).use { input ->
-                        FileOutputStream(output).use { target -> input.copyTo(target) }
+        var totalBytes = 0L
+        var entryCount = 0
+        try {
+            ZipFile(source).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    entryCount++
+                    require(entryCount <= 20000) { "Arsip melebihi batas 20.000 entri" }
+                    val rawName = entry.name
+                    require(rawName.isNotBlank() && !rawName.startsWith('/') &&
+                        !rawName.startsWith('\\\\') && !rawName.contains('\\\\') &&
+                        !Regex("^[A-Za-z]:").containsMatchIn(rawName)) {
+                        "Arsip berisi nama jalur yang tidak aman"
                     }
-                    extracted++
+                    val segments = rawName.split('/')
+                    require(segments.none { it.isBlank() || it == "." || it == ".." }) {
+                        "Arsip berisi segmen jalur yang tidak aman: $rawName"
+                    }
+                    val normalized = if (entry.isDirectory) rawName.trimEnd('/') + "/" else rawName
+                    require(seen.add(normalized)) { "Arsip memiliki entri duplikat: $normalized" }
+                    if (entry.size > 0L) {
+                        require(entry.size <= 512L * 1024L * 1024L - totalBytes) {
+                            "Ukuran ekstraksi melebihi batas total 512 MB"
+                        }
+                    }
+                    val output = File(staging, rawName)
+                    val canonical = output.canonicalPath
+                    require(canonical.startsWith(rootPath)) { "Arsip berisi jalur keluar dari folder tujuan" }
+                    if (entry.isDirectory) {
+                        require(!output.exists() || output.isDirectory) { "Konflik file/folder: $rawName" }
+                        if (!output.exists() && !output.mkdirs()) error("Gagal membuat folder: $rawName")
+                    } else {
+                        output.parentFile?.let {
+                            require(!it.exists() || it.isDirectory) { "Konflik file/folder: $rawName" }
+                            if (!it.exists() && !it.mkdirs()) error("Gagal membuat folder: ${it.path}")
+                        }
+                        require(!output.exists()) { "File hasil duplikat: $rawName" }
+                        zip.getInputStream(entry).use { input ->
+                            FileOutputStream(output).use { target ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    require(totalBytes <= 512L * 1024L * 1024L) {
+                                        "Ukuran ekstraksi melebihi batas total 512 MB"
+                                    }
+                                    target.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                        extracted++
+                    }
                 }
             }
+            require(extracted > 0) { "Arsip tidak berisi file untuk diekstrak" }
+            require(!root.exists() && staging.renameTo(root)) {
+                "Tidak dapat menerbitkan folder hasil ekstraksi"
+            }
+            extracted
+        } catch (error: Throwable) {
+            staging.deleteRecursively()
+            throw error
         }
-        extracted
     }
 
     suspend fun findDexStrings(path: String, limit: Int = 1500): List<String> = withContext(Dispatchers.IO) {
