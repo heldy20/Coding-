@@ -119,7 +119,7 @@ object BinaryResourceTool {
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
                 val type = resource.getType() ?: continue
-                if (type !in setOf("string", "bool", "integer", "color", "float")) continue
+                if (type !in setOf("string", "bool", "integer", "color", "float", "id")) continue
                 val name = resource.getName() ?: continue
                 val configIterator = resource.iterator()
                 while (configIterator.hasNext() && result.size < limit) {
@@ -130,6 +130,7 @@ object BinaryResourceTool {
                         "integer" -> entry.getValueAsInteger()?.toString() ?: ""
                         "color" -> entry.getValueAsColor()?.toHexString() ?: ""
                         "float" -> entry.getValueAsFloat()?.toString() ?: ""
+                        "id" -> entry.getValueAsReference()?.getHexId() ?: continue
                         else -> ""
                     }
                     val qualifiers = entry.getResConfig()?.getQualifiers() ?: ""
