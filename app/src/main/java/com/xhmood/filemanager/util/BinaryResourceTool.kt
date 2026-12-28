@@ -280,6 +280,11 @@ object BinaryResourceTool {
                             }
                         }
                         removals.forEach { key -> maps.remove(existingByKey.getValue(key)) }
+                        if (type == "array") {
+                            for (index in 0 until maps.size()) {
+                                maps.get(index)?.setArrayIndex(index)
+                            }
+                        }
                         updates.forEach { (key, replacement) ->
                             val encoded = ValueCoder.encode(replacement) ?: error("Nilai tidak valid untuk $key")
                             require(!encoded.isError) { encoded.error ?: "Nilai tidak valid untuk $key" }
