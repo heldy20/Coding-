@@ -159,6 +159,21 @@ object ApkArchiveEditor {
                 suffix++
             }
             val temp = File(parent, output.name + ".tmp")
+            val expectedSize = replacementFile?.length() ?: requireNotNull(bytes).size.toLong()
+            val expectedCrc = java.util.zip.CRC32().apply {
+                if (replacementFile != null) {
+                    replacementFile.inputStream().use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            update(buffer, 0, count)
+                        }
+                    }
+                } else {
+                    update(requireNotNull(bytes))
+                }
+            }.value
             var replaced = false
             try {
                 ZipFile(source).use { zip ->
@@ -201,6 +216,11 @@ object ApkArchiveEditor {
                         }
                     }
                     require(entryName in names) { "File hasil tidak ditemukan setelah rebuild" }
+                    val savedEntry = verify.getEntry(entryName)
+                        ?: error("File hasil tidak dapat dibuka setelah rebuild")
+                    require(savedEntry.size == expectedSize && savedEntry.crc == expectedCrc) {
+                        "Data file hasil tidak sama dengan konten pengganti"
+                    }
                 }
                 if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK hasil")
                 output
