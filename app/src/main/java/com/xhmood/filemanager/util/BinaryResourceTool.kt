@@ -26,7 +26,7 @@ data class ResourceTableInfo(
     }
 }
 
-data class StringResourceItem(
+data class EditableResourceItem(
     val packageName: String,
     val type: String,
     val name: String,
@@ -106,22 +106,28 @@ object BinaryResourceTool {
             output
         }
 
-    fun listStringResources(apkPath: String, limit: Int = 1000): List<StringResourceItem> {
+    fun listEditableResources(apkPath: String, limit: Int = 1000): List<EditableResourceItem> {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
         require(limit in 1..10000) { "Batas daftar resource tidak valid" }
         ApkModule.loadApkFile(File(apkPath)).use { module ->
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
-            val result = mutableListOf<StringResourceItem>()
+            val result = mutableListOf<EditableResourceItem>()
             val iterator = table.getResources()
             while (iterator.hasNext() && result.size < limit) {
                 val resource = iterator.next()
-                if (resource.getType() != "string") continue
+                val type = resource.getType() ?: continue
+                if (type !in setOf("string", "bool", "integer")) continue
                 val name = resource.getName() ?: continue
-                val values = resource.getStringValues()
-                val value = if (values.hasNext()) values.next() else ""
-                result += StringResourceItem(
+                val entry = resource.get() ?: continue
+                val value = when (type) {
+                    "string" -> entry.getDataAsString() ?: ""
+                    "bool" -> entry.getDataAsBoolean()?.toString() ?: ""
+                    "integer" -> entry.getDataAsInteger()?.toString() ?: ""
+                    else -> ""
+                }
+                result += EditableResourceItem(
                     resource.getPackageName(),
-                    "string",
+                    type,
                     name,
                     resource.getHexId(),
                     value
@@ -131,7 +137,7 @@ object BinaryResourceTool {
         }
     }
 
-    suspend fun updateStringResource(
+    suspend fun updateEditableResource(
         apkPath: String,
         packageName: String,
         resourceName: String,
@@ -146,8 +152,19 @@ object BinaryResourceTool {
             val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
             val resource = table.getResource(packageName, "string", resourceName)
                 ?: error("String resource tidak ditemukan")
-            val entry = resource.get() ?: error("String resource tidak memiliki konfigurasi nilai")
-            entry.setDataAsString(value)
+            val entry = resource.get() ?: error("Resource tidak memiliki konfigurasi nilai")
+            when (resource.getType()) {
+                "string" -> entry.setDataAsString(value)
+                "bool" -> {
+                    require(value == "true" || value == "false") { "Nilai boolean harus true atau false" }
+                    entry.setDataAsBoolean(value.toBooleanStrict())
+                }
+                "integer" -> {
+                    val parsed = value.toIntOrNull() ?: error("Nilai integer tidak valid")
+                    entry.setDataAsDecimal(parsed)
+                }
+                else -> error("Tipe resource ini belum didukung editor")
+            }
             module.setApkSignatureBlock(null)
             module.getInputSources()
                 .map { it.getAlias() }
@@ -167,10 +184,15 @@ object BinaryResourceTool {
             val checkTable = checkModule.getTableBlock(false) ?: error("Tabel resource hasil tidak ditemukan")
             val checkResource = checkTable.getResource(packageName, "string", resourceName)
                 ?: error("String resource hasil tidak ditemukan")
-            val checkValues = checkResource.getStringValues()
-            if (checkValues.hasNext()) checkValues.next() else ""
+            val checkEntry = checkResource.get() ?: error("Konfigurasi resource hasil tidak ditemukan")
+            when (checkResource.getType()) {
+                "string" -> checkEntry.getDataAsString() ?: ""
+                "bool" -> checkEntry.getDataAsBoolean()?.toString() ?: ""
+                "integer" -> checkEntry.getDataAsInteger()?.toString() ?: ""
+                else -> ""
+            }
         }
-        require(verifiedValue == value) { "Nilai string hasil rebuild tidak cocok dengan perubahan" }
+        require(verifiedValue == value) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
         output
     }
 
