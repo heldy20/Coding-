@@ -873,7 +873,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                                         Text(if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                TextButton(onClick = { actionEntry = row; renameValue = row.name; operationError = null }) { Text("⋮") }
+                                TextButton(onClick = { actionEntry = row; renameValue = row.name; operationError = null; showEntryInfo = false }) { Text("⋮") }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         }
