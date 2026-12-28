@@ -798,26 +798,34 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var batchDestination by remember(path) { mutableStateOf("") }
     var compressionLevel by remember(path) { mutableStateOf(6) }
 
-    val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
+    val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
             operationBusy = true
             scope.launch {
-                var temp: File? = null
+                val temporaryFiles = mutableListOf<File>()
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
-                        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "imported_file" }
-                        temp = File(context.cacheDir, "xhmood_import_${System.nanoTime()}")
-                        context.contentResolver.openInputStream(uri)?.use { input -> temp!!.outputStream().use { input.copyTo(it) } }
-                            ?: error("File sumber tidak dapat dibaca")
-                        val target = if (folder.isEmpty()) safeName else folder.trimEnd('/') + "/" + safeName
-                        ApkArchiveEditor.addFileEntry(path, target, temp!!)
+                        val imports = uris.map { uri ->
+                            val displayName = context.contentResolver.query(
+                                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+                            )?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                            } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
+                            val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
+                                .replace('/', '_').replace('\\', '_').ifBlank { "imported_file" }
+                            val temp = File(context.cacheDir, "xhmood_import_${System.nanoTime()}_${temporaryFiles.size}")
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                temp.outputStream().use { output -> input.copyTo(output) }
+                            } ?: error("File sumber tidak dapat dibaca: $safeName")
+                            temporaryFiles.add(temp)
+                            val target = if (folder.isEmpty()) safeName else folder.trimEnd('/') + "/" + safeName
+                            target to temp
+                        }
+                        ApkArchiveEditor.addFileEntries(path, imports)
                     }
                 }.onSuccess { output -> onModified(output) }
                     .onFailure { operationError = it.message ?: "Gagal menambahkan file" }
-                temp?.delete()
+                temporaryFiles.forEach { it.delete() }
                 operationBusy = false
             }
         }
