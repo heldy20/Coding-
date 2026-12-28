@@ -324,7 +324,7 @@ object ApkArchiveEditor {
                             else if (folderOperation) targetEntryName!! + old.name.removePrefix(sourceEntryName!!)
                             else targetEntryName!!
                         require(outputNames.add(nextName)) { "Nama entri tujuan bentrok: $nextName" }
-                        if (matchesSource && (nextName == targetEntryName || folderRename)) foundTarget = true
+                        if (matchesSource && (nextName == targetEntryName || folderOperation)) foundTarget = true
                         val fresh = ZipEntry(nextName).apply { time = old.time; comment = old.comment }
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
@@ -373,6 +373,92 @@ object ApkArchiveEditor {
             output
         } catch (error: Throwable) { temp.delete(); throw error }
     }
+
+    suspend fun copyEntry(apkPath: String, entryName: String, destinationName: String): File =
+        transferEntry(apkPath, entryName, destinationName, move = false)
+
+    suspend fun moveEntry(apkPath: String, entryName: String, destinationName: String): File =
+        transferEntry(apkPath, entryName, destinationName, move = true)
+
+    private suspend fun transferEntry(
+        apkPath: String, entryName: String, destinationName: String, move: Boolean
+    ): File = withContext(Dispatchers.IO) {
+        val source = File(apkPath)
+        require(source.isFile) { "APK sumber tidak ditemukan" }
+        val isFolder = entryName.endsWith("/")
+        val sourceName = normalizeEntryName(entryName, allowDirectory = isFolder)
+        val targetName = normalizeEntryName(destinationName, allowDirectory = isFolder)
+        require(sourceName != targetName) { "Sumber dan tujuan sama" }
+        require(!isFolder || !targetName.startsWith(sourceName)) { "Folder tidak dapat dipindahkan atau disalin ke dalam dirinya sendiri" }
+        val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+        val baseName = source.nameWithoutExtension + if (move) "_archive_moved" else "_archive_copied"
+        var output = File(parent, "$baseName.apk")
+        var suffix = 2
+        while (output.exists()) { output = File(parent, "${baseName}_$suffix.apk"); suffix++ }
+        val temp = File(parent, output.name + ".tmp")
+        val copiedNames = mutableSetOf<String>()
+        try {
+            ZipFile(source).use { zip ->
+                val all = mutableListOf<ZipEntry>()
+                val iterator = zip.entries()
+                while (iterator.hasMoreElements()) all.add(iterator.nextElement())
+                val matches = all.filter { it.name == sourceName || (isFolder && it.name.startsWith(sourceName)) }
+                require(matches.isNotEmpty()) { "Entri sumber tidak ditemukan" }
+                require(matches.size <= 20000) { "Entri terlalu banyak untuk satu operasi" }
+                val existing = all.filterNot { it.name == sourceName || (isFolder && it.name.startsWith(sourceName)) }
+                    .filterNot { isStaleSignatureEntry(it.name) }.map { it.name }.toMutableSet()
+                val mapping = matches.associateWith { old ->
+                    targetName + if (isFolder) old.name.removePrefix(sourceName) else ""
+                }
+                mapping.values.forEach { target ->
+                    require(existing.add(target)) { "Nama tujuan sudah ada atau bentrok: $target" }
+                    require(copiedNames.add(target)) { "Nama tujuan duplikat: $target" }
+                }
+                ZipOutputStream(FileOutputStream(temp)).use { out ->
+                    for (old in all) {
+                        if (isStaleSignatureEntry(old.name)) continue
+                        val isSource = old.name == sourceName || (isFolder && old.name.startsWith(sourceName))
+                        if (move && isSource) continue
+                        val fresh = ZipEntry(old.name).apply { time = old.time; comment = old.comment }
+                        out.putNextEntry(fresh)
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                    for (old in matches) {
+                        val target = mapping.getValue(old)
+                        val fresh = ZipEntry(target).apply { time = old.time; comment = old.comment }
+                        out.putNextEntry(fresh)
+                        if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+            ZipFile(temp).use { verify ->
+                val names = mutableSetOf<String>()
+                val iterator = verify.entries()
+                val buffer = ByteArray(8192)
+                while (iterator.hasMoreElements()) {
+                    val entry = iterator.nextElement()
+                    require(names.add(entry.name)) { "Arsip hasil memiliki entri duplikat: ${entry.name}" }
+                    if (!entry.isDirectory) verify.getInputStream(entry).use { input ->
+                        while (input.read(buffer) != -1) { /* CRC validation */ }
+                    }
+                }
+                require(copiedNames.all { it in names }) { "Sebagian entri tujuan tidak ditemukan setelah rebuild" }
+                if (move) require(matchesSourceAbsent(names, sourceName, isFolder)) {
+                    "Entri sumber masih ada setelah pemindahan"
+                }
+            }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK hasil")
+            output
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
+    }
+
+    private fun matchesSourceAbsent(names: Set<String>, sourceName: String, isFolder: Boolean): Boolean =
+        if (isFolder) names.none { it.startsWith(sourceName) } else sourceName !in names
 
     private fun isStaleSignatureEntry(name: String): Boolean {
         val upper = name.uppercase(java.util.Locale.ROOT)
