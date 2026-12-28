@@ -136,7 +136,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                                                     dir to files
                                                 }
                                             }.onSuccess { result ->
-                                                workspace = result.first.parentFile
+                                                workspace = result.first
                                                 smaliFiles = result.second
                                                 message = "Disassembly selesai. Pilih class untuk mengedit."
                                             }.onFailure {
