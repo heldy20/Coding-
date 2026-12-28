@@ -223,44 +223,116 @@ object BinaryResourceTool {
                 "array", "plurals", "style", "attr" -> {
                     require(entry.isComplex()) { "Resource kompleks tidak valid" }
                     val maps = entry.getResValueMapArray() ?: error("Isi resource kompleks tidak ditemukan")
-                    val supplied = value.lineSequence().filter { it.isNotBlank() }.associate { line ->
-                        val separator = line.indexOf('=')
-                        require(separator > 0) { "Setiap baris harus memakai format kunci=nilai" }
-                        line.substring(0, separator).trim() to line.substring(separator + 1)
-                    }
-                    require(supplied.isNotEmpty()) { "Isi resource tidak boleh kosong" }
-                    val existing = mutableSetOf<String>()
-                    val mapIterator = maps.iterator()
-                    while (mapIterator.hasNext()) {
-                        val map = mapIterator.next()
-                        val key = when (resource.getType()) {
-                            "array" -> map.getArrayIndex().toString()
-                            "plurals" -> map.getAttributeType()?.name
-                            else -> map.decodeName(true) ?: map.getAttributeType()?.name
-                        } ?: continue
-                        existing += key
-                        val replacement = supplied[key] ?: continue
-                        if (resource.getType() == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
-                            val formats = AttributeDataFormat.parseValueTypes(replacement)
-                                ?: error("Format attr tidak valid. Gunakan string|integer|bool|reference|color|float|dimension|fraction|any")
-                            val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), DataType.DEC)
-                                ?: error("Format attr tidak dapat dienkode")
-                            require(!encoded.isError) { encoded.getError() ?: "Format attr tidak valid" }
-                            map.setValue(encoded)
-                        } else {
-                            val encoded = if (resource.getType() == "attr") {
-                                val attributeBag = AttributeBag.create(entry)
-                                    ?: error("Definisi format attribute tidak ditemukan")
-                                attributeBag.encode(replacement)
+                    val type = resource.getType()
+                    val lines = value.lineSequence().map { it.trimEnd() }.filter { it.isNotBlank() }.toList()
+                    require(lines.isNotEmpty()) { "Isi resource tidak boleh kosong" }
+
+                    if (type == "array" || type == "plurals") {
+                        val updates = mutableMapOf<String, String>()
+                        val additions = mutableListOf<Pair<String, String>>()
+                        val removals = mutableSetOf<String>()
+                        lines.forEach { line ->
+                            when {
+                                line.startsWith("-") -> {
+                                    val key = line.substring(1).trim()
+                                    require(key.isNotBlank()) { "Format hapus: -kunci" }
+                                    require(removals.add(key)) { "Kunci hapus duplikat: $key" }
+                                }
+                                type == "array" && line.startsWith("+") -> {
+                                    require(line.length > 1) { "Format tambah array: +nilai" }
+                                    additions += ("" to line.substring(1).trimStart())
+                                }
+                                type == "plurals" && line.startsWith("+") -> {
+                                    val separator = line.indexOf('=')
+                                    require(separator > 1) { "Format tambah plurals: +other=nilai" }
+                                    additions += line.substring(1, separator).trim() to line.substring(separator + 1)
+                                }
+                                else -> {
+                                    val separator = line.indexOf('=')
+                                    require(separator > 0) { "Gunakan kunci=nilai, -kunci, atau format tambah +" }
+                                    val key = line.substring(0, separator).trim()
+                                    require(key.isNotBlank() && !updates.containsKey(key)) { "Kunci kosong atau duplikat: $key" }
+                                    updates[key] = line.substring(separator + 1)
+                                }
+                            }
+                        }
+                        require(removals.intersect(updates.keys).isEmpty()) { "Kunci yang sama tidak boleh diubah dan dihapus" }
+                        val existingByKey = linkedMapOf<String, ResValueMap>()
+                        val iterator = maps.iterator()
+                        while (iterator.hasNext()) {
+                            val map = iterator.next()
+                            val key = if (type == "array") map.getArrayIndex().toString()
+                                else map.getAttributeType()?.name ?: continue
+                            require(!existingByKey.containsKey(key)) { "Kunci resource duplikat: $key" }
+                            existingByKey[key] = map
+                        }
+                        require(removals.all { existingByKey.containsKey(it) }) { "Kunci yang akan dihapus tidak ditemukan" }
+                        require(updates.keys.all { existingByKey.containsKey(it) }) { "Kunci edit tidak ditemukan" }
+                        additions.forEach { (key, _) ->
+                            if (type == "plurals") {
+                                val attributeType = runCatching { AttributeType.valueOf(key.uppercase(java.util.Locale.ROOT)) }
+                                    .getOrNull() ?: error("Jenis plurals tidak valid: $key")
+                                require(attributeType.isPlural()) { "Kunci bukan kategori plurals: $key" }
+                                require(existingByKey.keys.none { it.equals(attributeType.name, true) } &&
+                                    additions.count { it.first.equals(key, true) } == 1) {
+                                    "Kategori plurals sudah ada atau duplikat: $key"
+                                }
+                            }
+                        }
+                        removals.forEach { key -> maps.remove(existingByKey.getValue(key)) }
+                        updates.forEach { (key, replacement) ->
+                            val encoded = ValueCoder.encode(replacement) ?: error("Nilai tidak valid untuk $key")
+                            require(!encoded.isError) { encoded.error ?: "Nilai tidak valid untuk $key" }
+                            existingByKey.getValue(key).setValue(encoded)
+                        }
+                        additions.forEach { (key, replacement) ->
+                            val map = maps.createNext()
+                            if (type == "array") {
+                                val nextIndex = (0 until maps.size() - 1).mapNotNull { maps.get(it)?.getArrayIndex()?.takeIf { index -> index >= 0 } }.maxOrNull()?.plus(1) ?: 0
+                                map.setArrayIndex(nextIndex)
                             } else {
-                                ValueCoder.encode(replacement)
-                            } ?: error("Nilai tidak valid untuk $key")
-                            require(!encoded.isError) { encoded.getError() ?: "Nilai tidak valid untuk $key" }
+                                val attributeType = AttributeType.valueOf(key.uppercase(java.util.Locale.ROOT))
+                                map.setAttributeType(attributeType)
+                            }
+                            val encoded = ValueCoder.encode(replacement) ?: error("Nilai baru tidak valid")
+                            require(!encoded.isError) { encoded.error ?: "Nilai baru tidak valid" }
                             map.setValue(encoded)
                         }
+                        if (type == "array") maps.sort()
+                    } else {
+                        val supplied = lines.associate { line ->
+                            val separator = line.indexOf('=')
+                            require(separator > 0) { "Setiap baris harus memakai format kunci=nilai" }
+                            line.substring(0, separator).trim() to line.substring(separator + 1)
+                        }
+                        val existing = mutableSetOf<String>()
+                        val mapIterator = maps.iterator()
+                        while (mapIterator.hasNext()) {
+                            val map = mapIterator.next()
+                            val key = map.decodeName(true) ?: map.getAttributeType()?.name ?: continue
+                            existing += key
+                            val replacement = supplied[key] ?: continue
+                            if (type == "attr" && map.getAttributeType() == AttributeType.FORMATS) {
+                                val formats = AttributeDataFormat.parseValueTypes(replacement)
+                                    ?: error("Format attr tidak valid. Gunakan string|integer|bool|reference|color|float|dimension|fraction|any")
+                                val encoded = ValueCoder.encode(AttributeDataFormat.sum(formats).toString(), DataType.DEC)
+                                    ?: error("Format attr tidak dapat dienkode")
+                                require(!encoded.isError) { encoded.error ?: "Format attr tidak valid" }
+                                map.setValue(encoded)
+                            } else {
+                                val encoded = if (type == "attr") {
+                                    val attributeBag = AttributeBag.create(entry)
+                                        ?: error("Definisi format attribute tidak ditemukan")
+                                    attributeBag.encode(replacement)
+                                } else ValueCoder.encode(replacement)
+                                val result = encoded ?: error("Nilai tidak valid untuk $key")
+                                require(!result.isError) { result.error ?: "Nilai tidak valid untuk $key" }
+                                map.setValue(result)
+                            }
+                        }
+                        require(supplied.keys.all { it in existing }) { "Kunci baru belum didukung untuk style/attr" }
+                        require(existing.all { it in supplied }) { "Semua elemen style/attr harus tetap disertakan" }
                     }
-                    require(supplied.keys.all { it in existing }) { "Kunci baru tidak didukung; hanya nilai elemen yang sudah ada dapat diedit" }
-                    require(existing.all { it in supplied }) { "Semua elemen harus tetap disertakan; ubah nilainya tanpa menghapus baris" }
                 }
                 "id" -> {
                     val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
