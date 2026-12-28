@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.xhmood.filemanager.util.ApkArchiveEditor
 import com.xhmood.filemanager.util.DexSmaliTool
+import com.xhmood.filemanager.util.DexExplorer
+import com.xhmood.filemanager.util.DexClassInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,6 +27,8 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
     var selectedDex by remember(path) { mutableStateOf<String?>(null) }
     var workspace by remember(path) { mutableStateOf<File?>(null) }
     var smaliFiles by remember(path) { mutableStateOf<List<File>>(emptyList()) }
+    var dexClasses by remember(path) { mutableStateOf<List<DexClassInfo>>(emptyList()) }
+    var selectedClass by remember(path) { mutableStateOf<DexClassInfo?>(null) }
     var selectedFile by remember(path) { mutableStateOf<File?>(null) }
     var source by remember(path) { mutableStateOf("") }
     var dirty by remember(path) { mutableStateOf(false) }
@@ -126,21 +130,15 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                                         scope.launch {
                                             runCatching {
                                                 withContext(Dispatchers.IO) {
-                                                    val dir = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
-                                                    if (dir.exists()) dir.deleteRecursively()
-                                                    DexSmaliTool.disassembleApkEntry(path, entry, dir)
-                                                    val files = dir.walkTopDown()
-                                                        .filter { it.isFile && it.extension.equals("smali", true) }
-                                                        .sortedBy { it.relativeTo(dir).path }
-                                                        .toList()
-                                                    dir to files
+                                                    DexExplorer.readApk(path)
                                                 }
-                                            }.onSuccess { result ->
-                                                workspace = result.first
-                                                smaliFiles = result.second
-                                                message = "Disassembly selesai. Pilih class untuk mengedit."
+                                            }.onSuccess { classes ->
+                                                dexClasses = classes
+                                                smaliFiles = emptyList()
+                                                workspace = null
+                                                message = "DEX berhasil dibuka. Pilih class untuk melihat field dan method."
                                             }.onFailure {
-                                                error = it.message ?: "Disassembly gagal"
+                                                error = it.message ?: "Gagal membaca struktur DEX"
                                                 selectedDex = null
                                             }
                                             busy = false
@@ -152,6 +150,74 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             }
                         }
                     }
+                    else -> {
+                        if (selectedClass != null) {
+                            TextButton(onClick = { selectedClass = null }) { Text("← KEMBALI KE DAFTAR CLASS") }
+                            Text(selectedClass!!.descriptor, style = MaterialTheme.typography.titleSmall)
+                            Text("FIELD • ${selectedClass!!.fields.size}", style = MaterialTheme.typography.labelMedium)
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                                items(selectedClass!!.fields) { field ->
+                                    Text(".field ${field.name}: ${field.type}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                }
+                                item { Text("METHOD • ${selectedClass!!.methods.size}", style = MaterialTheme.typography.labelMedium) }
+                                items(selectedClass!!.methods) { method ->
+                                    Text(".method ${method.name}${method.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                }
+                            }
+                            TextButton(onClick = {
+                                val entry = selectedDex ?: return@TextButton
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val dir = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
+                                            if (dir.exists()) dir.deleteRecursively()
+                                            DexSmaliTool.disassembleApkEntry(path, entry, dir)
+                                            dir.walkTopDown().filter { it.isFile && it.extension.equals("smali", true) }.sortedBy { it.relativeTo(dir).path }.toList()
+                                        }
+                                    }.onSuccess { files ->
+                                        smaliFiles = files
+                                        workspace = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
+                                        selectedClass = null
+                                        message = "Smali siap diedit."
+                                    }.onFailure { error = it.message ?: "Disassembly gagal" }
+                                    busy = false
+                                }
+                            }, enabled = !busy) { Text("BUKA CLASS DI EDITOR SMALI") }
+                        } else {
+                            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari class") })
+                            Text("${dexClasses.size} class ditemukan", style = MaterialTheme.typography.labelSmall)
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                                items(dexClasses.filter { it.descriptor.contains(query, true) }, key = { it.descriptor }) { clazz ->
+                                    Column(Modifier.fillMaxWidth().clickable { selectedClass = clazz }.padding(vertical = 7.dp)) {
+                                        Text(clazz.descriptor, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                        Text("${clazz.fields.size} field • ${clazz.methods.size} method", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                            TextButton(onClick = {
+                                val entry = selectedDex ?: return@TextButton
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val dir = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
+                                            if (dir.exists()) dir.deleteRecursively()
+                                            DexSmaliTool.disassembleApkEntry(path, entry, dir)
+                                            dir.walkTopDown().filter { it.isFile && it.extension.equals("smali", true) }.sortedBy { it.relativeTo(dir).path }.toList()
+                                        }
+                                    }.onSuccess { files ->
+                                        smaliFiles = files
+                                        workspace = File(context.cacheDir, "xhmood_smali_${File(path).nameWithoutExtension}_${entry.replace('.', '_')}")
+                                        message = "Smali siap diedit."
+                                    }.onFailure { error = it.message ?: "Disassembly gagal" }
+                                    busy = false
+                                }
+                            }, enabled = !busy) { Text("BUKA EDITOR SMALI") }
+                        }
+                    }
+                    /* LEGACY_SMALI_BRANCH */
                     else -> {
                         OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari class / file Smali") })
                         Text("${smaliFiles.size} file Smali", style = MaterialTheme.typography.labelSmall)
