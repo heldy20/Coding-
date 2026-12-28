@@ -1124,6 +1124,7 @@ private fun StringResourceEditorDialog(
     var selected by remember(apkPath) { mutableStateOf<com.xhmood.filemanager.util.EditableResourceItem?>(null) }
     var value by remember(apkPath) { mutableStateOf("") }
     var query by remember(apkPath) { mutableStateOf("") }
+    var typeFilter by remember(apkPath) { mutableStateOf("Semua") }
     var loading by remember(apkPath) { mutableStateOf(true) }
     var saving by remember(apkPath) { mutableStateOf(false) }
     var error by remember(apkPath) { mutableStateOf<String?>(null) }
@@ -1143,15 +1144,21 @@ private fun StringResourceEditorDialog(
                 if (selected != null) {
                     TextButton(onClick = { selected = null; value = "" }, enabled = !saving) { Text("← Kembali ke daftar") }
                     Text(selected!!.resourceId + " • " + selected!!.packageName + ":" + selected!!.type + "/" + selected!!.name, style = MaterialTheme.typography.labelSmall)
+                    Text("Mengubah konfigurasi default yang dipilih ARSCLib; varian bahasa dan konfigurasi layar lain belum diedit sekaligus.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type} default") })
                 } else {
-                    OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama resource") })
+                    OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari nama, paket, atau nilai resource") })
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Semua", "string", "bool", "integer", "color", "float").forEach { type ->
+                            FilterChip(selected = typeFilter == type, onClick = { typeFilter = type }, label = { Text(type) })
+                        }
+                    }
                     when {
                         loading -> Text("Membaca resources.arsc…")
                         error != null -> Text(error ?: "Gagal membaca resource")
                         resources.isEmpty() -> Text("Tidak ada string, boolean, integer, atau color resource yang dapat diedit.")
                         else -> LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(resources.filter { it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true) }, key = { it.resourceId }) { item ->
+                            items(resources.filter { (typeFilter == "Semua" || it.type == typeFilter) && (it.name.contains(query, true) || it.packageName.contains(query, true) || it.value.contains(query, true)) }, key = { it.resourceId }) { item ->
                                 TextButton(onClick = { selected = item; value = item.value }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(item.name, style = MaterialTheme.typography.bodySmall)
