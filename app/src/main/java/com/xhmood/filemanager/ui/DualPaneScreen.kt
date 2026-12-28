@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -1424,6 +1425,7 @@ private fun ApkSigningDialog(
     )
 }
 
+@Composable
 private fun DexStringsDialog(path: String, onDismiss: () -> Unit) {
     var strings by remember(path) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember(path) { mutableStateOf<String?>(null) }
