@@ -105,9 +105,8 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                                                     DexSmaliTool.disassembleApkEntry(path, entry, dir)
                                                 }
                                             }.onSuccess { dir ->
-                                                workspace = dir
-                                                val smali = File(dir, "smali")
-                                                refreshSmali(smali)
+                                                workspace = dir.parentFile
+                                                refreshSmali(dir)
                                                 message = "Disassembly selesai. Pilih class untuk mengedit."
                                             }.onFailure {
                                                 error = it.message ?: "Disassembly gagal"
