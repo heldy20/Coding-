@@ -33,6 +33,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
     var busy by remember(path) { mutableStateOf(false) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var message by remember(path) { mutableStateOf<String?>(null) }
+    var showStructure by remember(path) { mutableStateOf(true) }
 
     LaunchedEffect(path) {
         runCatching {
@@ -71,20 +72,47 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit) {
                             source = ""
                             dirty = false
                         }, enabled = !busy) { Text("← Kembali ke daftar Smali") }
-                        OutlinedTextField(
-                            value = source,
-                            onValueChange = { source = it; dirty = true },
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            label = { Text(if (dirty) "Smali • belum disimpan" else "Smali source") }
-                        )
+                        TextButton(onClick = { showStructure = !showStructure }, enabled = !busy) {
+                            Text(if (showStructure) "BUKA EDITOR SMALI" else "LIHAT STRUKTUR CLASS")
+                        }
+                        if (showStructure) {
+                            val declarations = source.lineSequence().map { it.trim() }
+                                .filter { line ->
+                                    line.startsWith(".class ") || line.startsWith(".super ") ||
+                                        line.startsWith(".implements ") || line.startsWith(".field ") ||
+                                        line.startsWith(".method ")
+                                }.toList()
+                            Text("Deklarasi class • ${declarations.size}", style = MaterialTheme.typography.labelSmall)
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                                items(declarations) { declaration ->
+                                    Text(declaration, modifier = Modifier.padding(vertical = 3.dp),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    HorizontalDivider()
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = source,
+                                onValueChange = { source = it; dirty = true },
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                label = { Text(if (dirty) "Smali • belum disimpan" else "Smali source") }
+                            )
+                        }
                         TextButton(
                             onClick = {
-                                runCatching {
-                                    selectedFile?.writeText(source, Charsets.UTF_8)
-                                    dirty = false
-                                    message = "File Smali disimpan di ruang kerja"
-                                }.onFailure { error = it.message ?: "Gagal menyimpan Smali" }
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            requireNotNull(selectedFile).writeText(source, Charsets.UTF_8)
+                                        }
+                                    }.onSuccess {
+                                        dirty = false
+                                        message = "File Smali disimpan di ruang kerja"
+                                    }.onFailure { error = it.message ?: "Gagal menyimpan Smali" }
+                                    busy = false
+                                }
                             },
                             enabled = dirty && !busy
                         ) { Text("SIMPAN FILE SMALI") }
