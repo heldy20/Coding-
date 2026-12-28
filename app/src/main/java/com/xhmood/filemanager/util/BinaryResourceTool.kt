@@ -67,7 +67,7 @@ object BinaryResourceTool {
                 } else {
                     val replacement = ResXmlDocument()
                     replacement.setApkFile(module)
-                    replacement.setPackageBlock(oldDocument.packageBlock)
+                    replacement.setPackageBlock(oldDocument.getPackageBlock())
                     replacement.parse(parser)
                     module.add(BlockInputSource(entryPath, replacement))
                 }
