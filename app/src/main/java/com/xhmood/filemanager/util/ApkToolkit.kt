@@ -21,7 +21,7 @@ data class ApkMetadata(
     val signerSha256: String
 )
 
-data class ArchiveEntryInfo(val name: String, val size: Long, val compressedSize: Long, val isDirectory: Boolean)
+data class ArchiveEntryInfo(val name: String, val size: Long, val compressedSize: Long, val isDirectory: Boolean, val crc: Long, val method: Int, val modifiedTime: Long)
 
 object FileSizeFormatter {
     fun format(bytes: Long): String {
@@ -88,7 +88,7 @@ object ApkToolkit {
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
-                result += ArchiveEntryInfo(entry.name, entry.size, entry.compressedSize, entry.isDirectory)
+                result += ArchiveEntryInfo(entry.name, entry.size, entry.compressedSize, entry.isDirectory, entry.crc, entry.method, entry.time)
             }
             result.sortedWith(compareBy<ArchiveEntryInfo> { !it.isDirectory }.thenBy { it.name.lowercase() })
         }
