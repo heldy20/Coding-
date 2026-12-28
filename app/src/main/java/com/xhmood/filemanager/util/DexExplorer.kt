@@ -22,7 +22,7 @@ object DexExplorer {
         ZipFile(path).use { zip ->
             val dexEntries = zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.matches(Regex("classes[0-9]*\\.dex")) }
-                .sortedWith(compareBy<String> {
+                .sortedWith(compareBy<java.util.zip.ZipEntry> {
                     if (it == "classes.dex") 0
                     else it.removePrefix("classes").removeSuffix(".dex").toIntOrNull() ?: Int.MAX_VALUE
                 })
