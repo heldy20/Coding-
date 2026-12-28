@@ -356,7 +356,7 @@ fun DualPaneScreen() {
     }
 
     dexBrowserPath?.let { path ->
-        DexBrowserDialog(path = path, onDismiss = { dexBrowserPath = null })
+        DexBrowserDialog(path = path, onDismiss = { dexBrowserPath = null }, onModified = { output -> dexBrowserPath = null; signingApkPath = output.absolutePath })
     }
 
     signingApkPath?.let { unsignedPath ->
