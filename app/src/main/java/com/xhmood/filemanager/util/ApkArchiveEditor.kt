@@ -292,15 +292,12 @@ object ApkArchiveEditor {
                     .filterNot { isStaleSignatureEntry(it.name) }.map { it.name }.toMutableSet()
                 val mapping = selected.associateWith { old ->
                     val root = roots.first { old.name == it || (it.endsWith("/") && old.name.startsWith(it)) }
-                    destination + root.substringAfterLast('/').let { if (root.endsWith("/")) "$it/" else it } +
-                        if (root.endsWith("/")) old.name.removePrefix(root) else ""
+                    val rootLeaf = root.trimEnd('/').substringAfterLast('/')
+                    destination + rootLeaf + if (root.endsWith("/")) "/" + old.name.removePrefix(root) else ""
                 }
                 val targetNames = mapping.values
                 require(targetNames.toSet().size == targetNames.size) { "Nama tujuan duplikat" }
                 targetNames.forEach { require(existing.add(it)) { "Nama tujuan sudah ada atau bentrok: $it" } }
-                require(mapping.values.none { it.startsWith(destination) && roots.any { root -> root.endsWith("/") && it.startsWith(destination + root.substringAfterLast('/')) && (destination + root.substringAfterLast('/') + "/").startsWith(it) } }) {
-                    "Path tujuan tidak valid"
-                }
                 ZipOutputStream(FileOutputStream(temp)).use { out ->
                     for (old in all) {
                         if (isStaleSignatureEntry(old.name) || (move && old.name in movingNames)) continue
