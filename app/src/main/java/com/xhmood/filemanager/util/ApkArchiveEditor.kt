@@ -332,27 +332,35 @@ object ApkArchiveEditor {
             }
             require(foundSource) { "Entri sumber tidak ditemukan" }
             if (targetEntryName != null) require(foundTarget) { "Entri tujuan gagal dibuat" }
-            if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
-            try {
-                ZipFile(output).use { verify ->
-                    val names = mutableSetOf<String>()
-                    val entries = verify.entries()
-                    val buffer = ByteArray(8192)
-                    while (entries.hasMoreElements()) {
-                        val entry = entries.nextElement()
-                        require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
-                        if (!entry.isDirectory) verify.getInputStream(entry).use { input -> while (input.read(buffer) != -1) { /* CRC check */ } }
-                    }
-                    if (targetEntryName != null) {
-                        val targetExists = if (targetEntryName.endsWith("/")) targetEntryName in names || names.any { it.startsWith(targetEntryName) } else targetEntryName in names
-                        require(targetExists) { "Entri hasil tidak ditemukan setelah rebuild" }
-                    }
-                    if (sourceEntryName != null && targetEntryName == null) {
-                        val remains = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
-                        require(!remains) { "Entri yang dihapus masih ada pada hasil" }
+            // Validate the temporary archive completely before publishing the output file.
+            ZipFile(temp).use { verify ->
+                val names = mutableSetOf<String>()
+                val entries = verify.entries()
+                val buffer = ByteArray(8192)
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
+                    if (!entry.isDirectory) {
+                        verify.getInputStream(entry).use { input ->
+                            while (input.read(buffer) != -1) { /* Read to EOF so ZIP CRC is checked. */ }
+                        }
                     }
                 }
-            } catch (verifyError: Throwable) { output.delete(); throw verifyError }
+                if (targetEntryName != null) {
+                    val targetExists = if (targetEntryName.endsWith("/")) {
+                        targetEntryName in names || names.any { it.startsWith(targetEntryName) }
+                    } else targetEntryName in names
+                    require(targetExists) { "Entri hasil tidak ditemukan setelah rebuild" }
+                }
+                if (sourceEntryName != null && targetEntryName == null) {
+                    val remains = if (sourceEntryName.endsWith("/")) {
+                        names.any { it.startsWith(sourceEntryName) }
+                    } else sourceEntryName in names
+                    require(!remains) { "Entri yang dihapus masih ada pada hasil" }
+                }
+            }
+            require(!output.exists()) { "File hasil sudah ada; operasi dibatalkan agar tidak menimpa file" }
+            if (!temp.renameTo(output)) error("Tidak dapat menyimpan arsip hasil")
             output
         } catch (error: Throwable) { temp.delete(); throw error }
     }
