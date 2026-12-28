@@ -179,6 +179,12 @@ object BinaryResourceTool {
                     require(parsed.isFinite()) { "Nilai float harus berupa angka terbatas" }
                     entry.setValueAsRaw(ValueType.FLOAT, java.lang.Float.floatToRawIntBits(parsed))
                 }
+                "id" -> {
+                    val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
+                    val parsed = raw.toLongOrNull(16) ?: error("ID referensi harus hexadecimal")
+                    require(parsed in 1..0xffffffffL) { "ID referensi di luar rentang" }
+                    entry.setValueAsReference(parsed.toInt())
+                }
                 else -> error("Tipe resource ini belum didukung editor")
             }
             module.setApkSignatureBlock(null)
@@ -207,12 +213,19 @@ object BinaryResourceTool {
                 "integer" -> checkEntry.getValueAsInteger()?.toString() ?: ""
                 "color" -> checkEntry.getValueAsColor()?.toHexString() ?: ""
                 "float" -> checkEntry.getValueAsFloat()?.toString() ?: ""
+                "id" -> checkEntry.getValueAsReference()?.getHexId() ?: ""
                 else -> ""
             }
         }
-        val expectedValue = if (resourceType == "float") {
-            value.toFloatOrNull()?.toString() ?: error("Nilai float tidak valid")
-        } else value
+        val expectedValue = when (resourceType) {
+            "float" -> value.toFloatOrNull()?.toString() ?: error("Nilai float tidak valid")
+            "id" -> {
+                val raw = value.trim().removePrefix("@").removePrefix("0x").removePrefix("0X")
+                val parsed = raw.toLongOrNull(16) ?: error("ID referensi tidak valid")
+                "0x" + java.lang.Long.toHexString(parsed).padStart(8, '0')
+            }
+            else -> value
+        }
         require(verifiedValue == expectedValue) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
         output
     }
