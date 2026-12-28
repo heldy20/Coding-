@@ -787,6 +787,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var folder by remember(path) { mutableStateOf("") }
     var actionEntry by remember(path) { mutableStateOf<ArchiveBrowserRow?>(null) }
     var renameValue by remember(path) { mutableStateOf("") }
+    var transferDestination by remember(path) { mutableStateOf("") }
     var operationBusy by remember(path) { mutableStateOf(false) }
     var operationError by remember(path) { mutableStateOf<String?>(null) }
     var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
@@ -873,7 +874,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                                         Text(if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                TextButton(onClick = { actionEntry = row; renameValue = row.name; operationError = null; showEntryInfo = false }) { Text("⋮") }
+                                TextButton(onClick = { actionEntry = row; renameValue = row.name; transferDestination = row.entryPath; operationError = null; showEntryInfo = false }) { Text("⋮") }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         }
@@ -890,6 +891,33 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
             text = {
                 Column {
                     OutlinedTextField(renameValue, { renameValue = it }, label = { Text(if (selectedEntry.isDirectory) "Nama folder baru" else "Nama file baru") }, singleLine = true)
+                    OutlinedTextField(
+                        transferDestination,
+                        { transferDestination = it },
+                        label = { Text("Path tujuan di dalam APK") },
+                        supportingText = { Text("Contoh: res/drawable/icon.png atau assets/folder/") },
+                        singleLine = true
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled = !operationBusy && transferDestination.isNotBlank(), onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching { ApkArchiveEditor.copyEntry(path, selectedEntry.entryPath, transferDestination.trim()) }
+                                    .onSuccess { actionEntry = null; onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal menyalin entri" }
+                                operationBusy = false
+                            }
+                        }) { Text("SALIN") }
+                        TextButton(enabled = !operationBusy && transferDestination.isNotBlank(), onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching { ApkArchiveEditor.moveEntry(path, selectedEntry.entryPath, transferDestination.trim()) }
+                                    .onSuccess { actionEntry = null; onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal memindahkan entri" }
+                                operationBusy = false
+                            }
+                        }) { Text("PINDAHKAN") }
+                    }
                     TextButton(onClick = { showEntryInfo = !showEntryInfo }) { Text(if (showEntryInfo) "SEMBUNYIKAN INFO" else "INFO ENTRI") }
                     if (showEntryInfo) {
                         val compression = when (selectedEntry.method) {
