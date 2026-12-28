@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -50,6 +49,8 @@ object ApkSigningTool {
             .sign()
 
         require(outputApk.isFile && outputApk.length() > 0L) { "APK bertanda tangan tidak terbentuk" }
+        val verification = ApkVerifier.Builder(outputApk).build().verify()
+        require(verification.isVerified) { "Verifikasi tanda tangan APK gagal" }
         outputApk
     }
 }
