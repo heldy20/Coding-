@@ -32,6 +32,7 @@ import com.xhmood.filemanager.data.FileRepository
 import com.xhmood.filemanager.util.ApkMetadata
 import com.xhmood.filemanager.util.ApkArchiveEditor
 import com.xhmood.filemanager.util.ApkToolkit
+import com.xhmood.filemanager.util.ApkSigningTool
 import com.xhmood.filemanager.util.ArchiveEntryInfo
 import com.xhmood.filemanager.util.FileSizeFormatter
 import com.xhmood.filemanager.util.PermissionHelper
@@ -63,6 +64,7 @@ fun DualPaneScreen() {
     var dexBrowserPath by remember { mutableStateOf<String?>(null) }
     var resultTitle by remember { mutableStateOf<String?>(null) }
     var resultText by remember { mutableStateOf("") }
+    var signingApkPath by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Siap") }
     val snackbar = remember { SnackbarHostState() }
 
@@ -341,6 +343,22 @@ fun DualPaneScreen() {
 
     dexBrowserPath?.let { path ->
         DexBrowserDialog(path = path, onDismiss = { dexBrowserPath = null })
+    }
+
+    signingApkPath?.let { unsignedPath ->
+        ApkSigningDialog(
+            unsignedApkPath = unsignedPath,
+            onDismiss = { signingApkPath = null },
+            onSigned = { signed ->
+                signingApkPath = null
+                resultTitle = "APK berhasil ditandatangani"
+                resultText = signed.absolutePath + "\\nUkuran: " + FileSizeFormatter.format(signed.length())
+            },
+            onError = { error ->
+                resultTitle = "Penandatanganan gagal"
+                resultText = error
+            }
+        )
     }
 
     resultTitle?.let { title ->
