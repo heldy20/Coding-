@@ -130,7 +130,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                                         scope.launch {
                                             runCatching {
                                                 withContext(Dispatchers.IO) {
-                                                    DexExplorer.readApk(path)
+                                                    DexExplorer.readDexEntry(path, entry)
                                                 }
                                             }.onSuccess { classes ->
                                                 dexClasses = classes
