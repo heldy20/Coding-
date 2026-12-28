@@ -687,6 +687,7 @@ private fun ArchiveEntryEditorDialog(
     var imagePreview by remember(apkPath, entryName) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewTitle by remember(apkPath, entryName) { mutableStateOf("Pratinjau HEX") }
     var binaryXml by remember(apkPath, entryName) { mutableStateOf(false) }
+    var xmlLoaded by remember(apkPath, entryName) { mutableStateOf(false) }
 
     LaunchedEffect(apkPath, entryName) {
         val extension = entryName.substringAfterLast('.', "").lowercase()
@@ -695,7 +696,7 @@ private fun ArchiveEntryEditorDialog(
                 binaryXml = true
                 previewTitle = "Binary XML • hasil decode"
                 runCatching { withContext(Dispatchers.IO) { BinaryResourceTool.decodeXml(apkPath, entryName) } }
-                    .onSuccess { preview = it }
+                    .onSuccess { content = it; xmlLoaded = true }
                     .onFailure { error = it.message ?: "Binary XML tidak dapat didekode" }
             }
             extension == "arsc" -> {
@@ -744,6 +745,16 @@ private fun ArchiveEntryEditorDialog(
                             contentScale = ContentScale.Fit
                         )
                     }
+                    binaryXml && xmlLoaded -> {
+                        Text("XML hasil decode • edit lalu simpan untuk membangun ulang binary XML", style = MaterialTheme.typography.labelMedium)
+                        OutlinedTextField(
+                            value = content,
+                            onValueChange = { content = it },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            label = { Text("Sumber XML") }
+                        )
+                    }
                     preview != null -> {
                         Text(previewTitle, style = MaterialTheme.typography.labelMedium)
                         val scroll = androidx.compose.foundation.rememberScrollState()
@@ -775,13 +786,16 @@ private fun ArchiveEntryEditorDialog(
                         saving = true
                         scope.launch {
                             runCatching {
-                                if (isHex) ApkArchiveEditor.replaceHexEntry(apkPath, entryName, hexContent)
-                                else ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content)
+                                when {
+                                    binaryXml -> BinaryResourceTool.replaceXmlEntry(apkPath, entryName, content)
+                                    isHex -> ApkArchiveEditor.replaceHexEntry(apkPath, entryName, hexContent)
+                                    else -> ApkArchiveEditor.replaceTextEntry(apkPath, entryName, content)
+                                }
                             }.onSuccess { onSaved(it) }
                                 .onFailure { error = it.message ?: "Gagal menyimpan"; saving = false }
                         }
                     },
-                    enabled = !loading && error == null && preview == null && imagePreview == null && !binaryXml && !saving
+                    enabled = !loading && error == null && preview == null && imagePreview == null && (!binaryXml || xmlLoaded) && !saving
                 ) { Text("SIMPAN APK") }
             }
         }
