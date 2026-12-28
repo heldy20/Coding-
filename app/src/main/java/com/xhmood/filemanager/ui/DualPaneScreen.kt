@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -682,19 +683,27 @@ private fun ArchiveEntryEditorDialog(
     var saving by remember { mutableStateOf(false) }
     var error by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
     var preview by remember(apkPath, entryName) { mutableStateOf<String?>(null) }
+    var imagePreview by remember(apkPath, entryName) { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     LaunchedEffect(apkPath, entryName) {
-        runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
-            .onSuccess { content = it }
-            .onFailure {
-                runCatching { ApkArchiveEditor.readHexData(apkPath, entryName) }
-                    .onSuccess { hexContent = it; isHex = true }
-                    .onFailure {
-                        runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
-                            .onSuccess { preview = it }
-                            .onFailure { error = it.message ?: "File tidak dapat dibuka" }
-                    }
-            }
+        val extension = entryName.substringAfterLast('.', "").lowercase()
+        if (extension in setOf("png", "jpg", "jpeg", "webp", "bmp", "gif")) {
+            runCatching { ApkArchiveEditor.readImageEntry(apkPath, entryName) }
+                .onSuccess { imagePreview = it }
+                .onFailure { error = it.message ?: "Gambar tidak dapat dibuka" }
+        } else {
+            runCatching { ApkArchiveEditor.readTextEntry(apkPath, entryName) }
+                .onSuccess { content = it }
+                .onFailure {
+                    runCatching { ApkArchiveEditor.readHexData(apkPath, entryName) }
+                        .onSuccess { hexContent = it; isHex = true }
+                        .onFailure {
+                            runCatching { ApkArchiveEditor.readHexPreview(apkPath, entryName) }
+                                .onSuccess { preview = it }
+                                .onFailure { error = it.message ?: "File tidak dapat dibuka" }
+                        }
+                }
+        }
         loading = false
     }
 
@@ -707,6 +716,15 @@ private fun ArchiveEntryEditorDialog(
                 when {
                     loading -> Text("Membuka file…")
                     error != null -> Text(error ?: "File tidak dapat dibuka")
+                    imagePreview != null -> {
+                        Text("Pratinjau gambar • " + imagePreview!!.width + " × " + imagePreview!!.height, style = MaterialTheme.typography.labelMedium)
+                        Image(
+                            bitmap = imagePreview!!.asImageBitmap(),
+                            contentDescription = entryName,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                     preview != null -> {
                         Text("Pratinjau HEX saja; ukuran file melebihi batas editor.", style = MaterialTheme.typography.labelMedium)
                         val scroll = androidx.compose.foundation.rememberScrollState()
