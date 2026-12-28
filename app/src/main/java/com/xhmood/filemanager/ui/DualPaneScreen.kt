@@ -44,8 +44,13 @@ fun DualPaneScreen(){
  var status by remember{mutableStateOf("Siap")}
  val snack=remember{SnackbarHostState()}
  fun refresh(){
-  access=PermissionHelper.hasStorageAccess(context)
-  if(access){runCatching{lf=repo.listFiles(lp);rf=repo.listFiles(rp)}.onFailure{status=it.message?: "Gagal membaca folder"}}
+  scope.launch {
+   access=PermissionHelper.hasStorageAccess(context)
+   if(access){
+    runCatching { lf=repo.listFiles(lp); rf=repo.listFiles(rp) }
+     .onFailure { status=it.message ?: "Gagal membaca folder" }
+   }
+  }
  }
  val settings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){refresh()}
  val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){refresh()}
@@ -68,13 +73,13 @@ fun DualPaneScreen(){
   topBar={TopAppBar(
    title={Column{Text(if(left)lp else rp,maxLines=1,overflow=TextOverflow.Ellipsis);Text("Folder: "+(if(left)lf else rf).count{it.isDirectory}+"  File: "+(if(left)lf else rf).count{!it.isDirectory},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},
    navigationIcon={IconButton(onClick={menu=true}){Icon(Icons.Default.Menu,"Menu")}},
-   actions={IconButton(onClick={refresh}){Icon(Icons.Default.Refresh,"Refresh")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Lainnya")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Izin penyimpanan")},onClick={ {menu=false;askAccess()} });DropdownMenuItem(text={Text("Bersihkan pilihan")},onClick={ {menu=false;ls=emptySet();rs=emptySet()} })}}}
+   actions={IconButton(onClick={refresh()}){Icon(Icons.Default.Refresh,"Refresh")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};Box{IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Lainnya")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("Izin penyimpanan")},onClick={ {menu=false;askAccess()} });DropdownMenuItem(text={Text("Bersihkan pilihan")},onClick={ {menu=false;ls=emptySet();rs=emptySet()} })}}}
   )},
-  bottomBar={Surface(color=MaterialTheme.colorScheme.surfaceVariant){Row(Modifier.fillMaxWidth().height(54.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){IconButton(onClick={up()}){Icon(Icons.Default.ArrowBack,"Kembali")};IconButton(onClick={up()}){Icon(Icons.Default.ArrowForward,"Maju")};IconButton(onClick={ {status="Gunakan tekan lama untuk memilih file"} }){Icon(Icons.Default.Add,"Tambah")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};IconButton(onClick={up}){Icon(Icons.Default.ArrowUpward,"Naik")}}}},
+  bottomBar={Surface(color=MaterialTheme.colorScheme.surfaceVariant){Row(Modifier.fillMaxWidth().height(54.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){IconButton(onClick={up()}){Icon(Icons.Default.ArrowBack,"Kembali")};IconButton(onClick={up()}){Icon(Icons.Default.ArrowForward,"Maju")};IconButton(onClick={ {status="Gunakan tekan lama untuk memilih file"} }){Icon(Icons.Default.Add,"Tambah")};IconButton(onClick={left=!left}){Icon(Icons.Default.SwapHoriz,"Tukar panel")};IconButton(onClick={up()}){Icon(Icons.Default.ArrowUpward,"Naik")}}}},
   snackbarHost={SnackbarHost(snack)}
  ){padding->
   Column(Modifier.fillMaxSize().padding(padding)){
-   if(!access)TextButton(onClick={askAccess},modifier=Modifier.fillMaxWidth()){Text("IZINKAN AKSES PENYIMPANAN")}
+   if(!access)TextButton(onClick={askAccess()},modifier=Modifier.fillMaxWidth()){Text("IZINKAN AKSES PENYIMPANAN")}
    Row(Modifier.weight(1f)){
     Pane("KIRI",lp,lf,ls,left,{left=true},{lp=it;ls=emptySet()},{p->ls=if(p in ls)ls-p else ls+p},Modifier.weight(1f))
     VerticalDivider(color=MaterialTheme.colorScheme.outlineVariant)
