@@ -53,6 +53,10 @@ fun DualPaneScreen() {
     val home = remember { Environment.getExternalStorageDirectory().absolutePath }
     var leftPath by remember { mutableStateOf(home) }
     var rightPath by remember { mutableStateOf(home) }
+    var leftBackStack by remember { mutableStateOf(emptyList<String>()) }
+    var rightBackStack by remember { mutableStateOf(emptyList<String>()) }
+    var leftForwardStack by remember { mutableStateOf(emptyList<String>()) }
+    var rightForwardStack by remember { mutableStateOf(emptyList<String>()) }
     var leftFiles by remember { mutableStateOf(emptyList<FileItem>()) }
     var rightFiles by remember { mutableStateOf(emptyList<FileItem>()) }
     var leftSelected by remember { mutableStateOf(setOf<String>()) }
@@ -105,11 +109,61 @@ fun DualPaneScreen() {
         }
     }
 
+    fun navigateTo(target: String, left: Boolean = activeLeft) {
+        val current = if (left) leftPath else rightPath
+        if (target == current) return
+        if (left) {
+            leftBackStack = leftBackStack + current
+            leftForwardStack = emptyList()
+            leftPath = target
+            leftSelected = emptySet()
+        } else {
+            rightBackStack = rightBackStack + current
+            rightForwardStack = emptyList()
+            rightPath = target
+            rightSelected = emptySet()
+        }
+    }
+
+    fun navigateBack() {
+        val back = if (activeLeft) leftBackStack else rightBackStack
+        if (back.isEmpty()) return
+        val current = if (activeLeft) leftPath else rightPath
+        val target = back.last()
+        if (activeLeft) {
+            leftBackStack = back.dropLast(1)
+            leftForwardStack = listOf(current) + leftForwardStack
+            leftPath = target
+            leftSelected = emptySet()
+        } else {
+            rightBackStack = back.dropLast(1)
+            rightForwardStack = listOf(current) + rightForwardStack
+            rightPath = target
+            rightSelected = emptySet()
+        }
+    }
+
+    fun navigateForward() {
+        val forward = if (activeLeft) leftForwardStack else rightForwardStack
+        if (forward.isEmpty()) return
+        val current = if (activeLeft) leftPath else rightPath
+        val target = forward.first()
+        if (activeLeft) {
+            leftForwardStack = forward.drop(1)
+            leftBackStack = leftBackStack + current
+            leftPath = target
+            leftSelected = emptySet()
+        } else {
+            rightForwardStack = forward.drop(1)
+            rightBackStack = rightBackStack + current
+            rightPath = target
+            rightSelected = emptySet()
+        }
+    }
+
     fun navigateUp() {
         val current = if (activeLeft) leftPath else rightPath
-        File(current).parentFile?.let {
-            if (activeLeft) leftPath = it.absolutePath else rightPath = it.absolutePath
-        }
+        File(current).parentFile?.let { navigateTo(it.absolutePath) }
     }
 
     fun transfer(move: Boolean) {
@@ -235,8 +289,8 @@ fun DualPaneScreen() {
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowBack, "Kembali") }
-                    IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowForward, "Maju") }
+                    IconButton(onClick = { navigateBack() }, enabled = (if (activeLeft) leftBackStack else rightBackStack).isNotEmpty()) { Icon(Icons.Default.ArrowBack, "Kembali") }
+                    IconButton(onClick = { navigateForward() }, enabled = (if (activeLeft) leftForwardStack else rightForwardStack).isNotEmpty()) { Icon(Icons.Default.ArrowForward, "Maju") }
                     IconButton(onClick = { newFolderName = ""; showCreateFolder = true }) { Icon(Icons.Default.Add, "Folder baru") }
                     IconButton(onClick = { activeLeft = !activeLeft }) { Icon(Icons.Default.SwapHoriz, "Tukar panel") }
                     IconButton(onClick = { navigateUp() }) { Icon(Icons.Default.ArrowUpward, "Naik folder") }
@@ -256,7 +310,7 @@ fun DualPaneScreen() {
                     title = "KIRI", path = leftPath, files = leftFiles, selected = leftSelected,
                     active = activeLeft, modifier = Modifier.weight(1f),
                     activate = { activeLeft = true },
-                    open = { leftPath = it; leftSelected = emptySet() },
+                    open = { navigateTo(it, left = true) },
                     toggle = { p -> leftSelected = if (p in leftSelected) leftSelected - p else leftSelected + p },
                     onOpenApk = { apkInfoPath = it },
                     onOpenArchive = { archivePath = it }
@@ -266,7 +320,7 @@ fun DualPaneScreen() {
                     title = "KANAN", path = rightPath, files = rightFiles, selected = rightSelected,
                     active = !activeLeft, modifier = Modifier.weight(1f),
                     activate = { activeLeft = false },
-                    open = { rightPath = it; rightSelected = emptySet() },
+                    open = { navigateTo(it, left = false) },
                     toggle = { p -> rightSelected = if (p in rightSelected) rightSelected - p else rightSelected + p },
                     onOpenApk = { apkInfoPath = it },
                     onOpenArchive = { archivePath = it }
