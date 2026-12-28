@@ -280,6 +280,12 @@ object ApkArchiveEditor {
                 val roots = requested.filterNot { candidate ->
                     requested.any { other -> other != candidate && other.endsWith("/") && candidate.startsWith(other) }
                 }
+                require(roots.none { it.endsWith("/") && destination.startsWith(it) }) {
+                    "Folder tidak dapat disalin atau dipindahkan ke dalam dirinya sendiri"
+                }
+                require(roots.none { root -> destination + root.trimEnd('/').substringAfterLast('/') + if (root.endsWith("/")) "/" else "" == root }) {
+                    "Folder tujuan sama dengan lokasi sumber"
+                }
                 val selected = all.filter { entry ->
                     roots.any { root -> entry.name == root || (root.endsWith("/") && entry.name.startsWith(root)) }
                 }
