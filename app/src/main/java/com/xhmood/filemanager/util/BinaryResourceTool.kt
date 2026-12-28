@@ -26,6 +26,14 @@ data class ResourceTableInfo(
     }
 }
 
+data class StringResourceItem(
+    val packageName: String,
+    val type: String,
+    val name: String,
+    val resourceId: String,
+    val value: String
+)
+
 /** Decodes compiled Android XML and inspects the structured resource table. */
 object BinaryResourceTool {
     fun decodeXml(apkPath: String, entryPath: String): String {
@@ -95,6 +103,66 @@ object BinaryResourceTool {
             require(output.isFile && output.length() > 0L) { "APK hasil XML tidak terbentuk" }
             output
         }
+
+    fun listStringResources(apkPath: String, limit: Int = 1000): List<StringResourceItem> {
+        require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
+        require(limit in 1..10000) { "Batas daftar resource tidak valid" }
+        ApkModule.loadApkFile(File(apkPath)).use { module ->
+            val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
+            val result = mutableListOf<StringResourceItem>()
+            val iterator = table.getResources()
+            while (iterator.hasNext() && result.size < limit) {
+                val resource = iterator.next()
+                if (resource.getType() != "string") continue
+                val name = resource.getName() ?: continue
+                val values = resource.getStringValues()
+                val value = if (values.hasNext()) values.next() else ""
+                result += StringResourceItem(
+                    resource.getPackageName(),
+                    "string",
+                    name,
+                    resource.getHexId(),
+                    value
+                )
+            }
+            return result
+        }
+    }
+
+    suspend fun updateStringResource(
+        apkPath: String,
+        packageName: String,
+        resourceName: String,
+        value: String
+    ): File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
+        require(packageName.isNotBlank() && resourceName.isNotBlank()) { "Identitas resource tidak lengkap" }
+        require(value.toByteArray(Charsets.UTF_8).size <= 1024L * 1024L) { "Nilai string melebihi 1 MB" }
+        val source = File(apkPath)
+        val output = File(source.parentFile, source.nameWithoutExtension + "_resources_edited.apk")
+        ApkModule.loadApkFile(source).use { module ->
+            val table = module.getTableBlock(false) ?: error("resources.arsc tidak ditemukan")
+            val resource = table.getResource(packageName, "string", resourceName)
+                ?: error("String resource tidak ditemukan")
+            val entry = resource.get() ?: error("String resource tidak memiliki konfigurasi nilai")
+            entry.setDataAsString(value)
+            module.setApkSignatureBlock(null)
+            module.getInputSources()
+                .map { it.getAlias() }
+                .filter { alias ->
+                    val upper = alias.uppercase(java.util.Locale.ROOT)
+                    upper.startsWith("META-INF/") &&
+                        !upper.removePrefix("META-INF/").contains('/') &&
+                        (upper.endsWith(".SF") || upper.endsWith(".RSA") ||
+                            upper.endsWith(".DSA") || upper.endsWith(".EC") ||
+                            upper == "META-INF/MANIFEST.MF")
+                }
+                .forEach { module.removeInputSource(it) }
+            module.writeApk(output)
+        }
+        require(output.isFile && output.length() > 0L) { "APK hasil resource tidak terbentuk" }
+        output
+    }
 
     fun inspectResourceTable(apkPath: String): ResourceTableInfo {
         require(File(apkPath).isFile) { "APK sumber tidak ditemukan" }
