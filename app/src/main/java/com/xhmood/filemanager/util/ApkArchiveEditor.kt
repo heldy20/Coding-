@@ -128,8 +128,15 @@ object ApkArchiveEditor {
         withContext(Dispatchers.IO) {
             val source = File(apkPath)
             require(source.isFile) { "APK sumber tidak ditemukan" }
-            val output = File(source.parentFile, source.nameWithoutExtension + "_edited.apk")
-            val temp = File(source.parentFile, output.name + ".tmp")
+            val parent = source.parentFile ?: error("Folder APK sumber tidak tersedia")
+            val baseName = source.nameWithoutExtension + "_edited"
+            var output = File(parent, "$baseName.apk")
+            var suffix = 2
+            while (output.exists()) {
+                output = File(parent, "${baseName}_$suffix.apk")
+                suffix++
+            }
+            val temp = File(parent, output.name + ".tmp")
             var replaced = false
             try {
                 ZipFile(source).use { zip ->
@@ -160,7 +167,22 @@ object ApkArchiveEditor {
                     }
                 }
                 require(replaced) { "File target tidak ditemukan di APK" }
-                if (output.exists() && !output.delete()) error("Tidak dapat mengganti file hasil sebelumnya")
+                require(temp.isFile && temp.length() > 0L) { "Arsip sementara tidak terbentuk" }
+                ZipFile(temp).use { verify ->
+                    val names = mutableSetOf<String>()
+                    val entries = verify.entries()
+                    val buffer = ByteArray(8192)
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
+                        if (!entry.isDirectory) {
+                            verify.getInputStream(entry).use { input ->
+                                while (input.read(buffer) != -1) { /* Membaca sampai akhir untuk memeriksa CRC. */ }
+                            }
+                        }
+                    }
+                    require(entryName in names) { "File hasil tidak ditemukan setelah rebuild" }
+                }
                 if (!temp.renameTo(output)) error("Tidak dapat menyimpan APK hasil")
                 output
             } catch (error: Throwable) {
