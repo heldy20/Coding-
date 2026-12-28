@@ -244,8 +244,8 @@ object ApkArchiveEditor {
     private fun normalizeEntryName(name: String, allowDirectory: Boolean = false): String {
         val clean = name.replace('\\', '/').trimStart('/')
         require(clean.isNotBlank() && (allowDirectory || !clean.endsWith("/"))) { "Nama entri file tidak valid" }
-        require(!allowDirectory || clean.endsWith("/")) { "Nama folder harus diakhiri '/'" }
-        require(clean.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Nama entri mengandung path tidak valid" }
+        require(!allowDirectory || (clean.endsWith("/") && !clean.endsWith("//"))) { "Nama folder harus diakhiri satu '/'" }
+        require(clean.trimEnd('/').split('/').none { it.isBlank() || it == "." || it == ".." }) { "Nama entri mengandung path tidak valid" }
         require(!clean.contains(':')) { "Nama entri tidak boleh mengandung ':'" }
         return clean
     }
