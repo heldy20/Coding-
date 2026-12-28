@@ -793,6 +793,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
     var confirmArchiveDelete by remember(path) { mutableStateOf(false) }
     var showEntryInfo by remember(path) { mutableStateOf(false) }
     var selectedArchiveEntries by remember(path) { mutableStateOf<Set<String>>(emptySet()) }
+    var batchDestination by remember(path) { mutableStateOf("") }
     var compressionLevel by remember(path) { mutableStateOf(6) }
 
     val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -862,6 +863,35 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari di folder ini") })
                 TextButton(onClick = { addFileLauncher.launch("*/*") }, enabled = !operationBusy) { Text("TAMBAH FILE KE APK") }
                 if (selectedArchiveEntries.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = batchDestination,
+                        onValueChange = { batchDestination = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Folder tujuan di dalam APK") },
+                        placeholder = { Text("Contoh: assets/ atau res/drawable/") },
+                        supportingText = { Text("Kosongkan untuk folder root APK") }
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        TextButton(enabled = !operationBusy, onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching { ApkArchiveEditor.transferEntriesToFolder(path, selectedArchiveEntries, batchDestination, move = false) }
+                                    .onSuccess { selectedArchiveEntries = emptySet(); onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal menyalin pilihan" }
+                                operationBusy = false
+                            }
+                        }) { Text("SALIN PILIHAN") }
+                        TextButton(enabled = !operationBusy, onClick = {
+                            operationBusy = true
+                            scope.launch {
+                                runCatching { ApkArchiveEditor.transferEntriesToFolder(path, selectedArchiveEntries, batchDestination, move = true) }
+                                    .onSuccess { selectedArchiveEntries = emptySet(); onModified(it) }
+                                    .onFailure { operationError = it.message ?: "Gagal memindahkan pilihan" }
+                                operationBusy = false
+                            }
+                        }) { Text("PINDAHKAN PILIHAN") }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("${selectedArchiveEntries.size} entri dipilih", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                         TextButton(enabled = !operationBusy, onClick = {
