@@ -153,7 +153,53 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                         }
                     }
                     else -> {
-                        if (selectedClass != null) {
+                        if (workspace != null && selectedFile == null && selectedClass == null) {
+                            TextButton(onClick = { workspace = null; smaliFiles = emptyList() }, enabled = !busy) {
+                                Text("← KEMBALI KE CLASS DEX")
+                            }
+                            Text("FILE SMALI • ${smaliFiles.size}", style = MaterialTheme.typography.labelMedium)
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                                items(smaliFiles, key = { it.relativeTo(requireNotNull(workspace)).path }) { smali ->
+                                    Column(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                                        busy = true
+                                        scope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    require(smali.length() <= 2L * 1024L * 1024L) { "File Smali melebihi batas 2 MB" }
+                                                    smali.readText(Charsets.UTF_8)
+                                                }
+                                            }.onSuccess {
+                                                selectedFile = smali
+                                                source = it
+                                                dirty = false
+                                            }.onFailure { error = it.message ?: "Gagal membuka Smali" }
+                                            busy = false
+                                        }
+                                    }.padding(vertical = 6.dp)) {
+                                        Text(smali.relativeTo(requireNotNull(workspace)).path, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                            TextButton(onClick = {
+                                val dir = workspace ?: return@TextButton
+                                val entry = selectedDex ?: return@TextButton
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val outputDex = File(dir, "rebuilt.dex")
+                                            DexSmaliTool.assembleSmaliDirectory(File(dir, "smali"), outputDex)
+                                            ApkArchiveEditor.replaceFileEntry(path, entry, outputDex)
+                                        }
+                                    }.onSuccess {
+                                        message = "DEX berhasil dirakit dan disimpan ke APK baru: ${it.name}"
+                                        onModified(it)
+                                    }.onFailure { error = it.message ?: "Gagal merakit DEX" }
+                                    busy = false
+                                }
+                            }, enabled = !busy && smaliFiles.isNotEmpty()) { Text("RAKIT DEX & SIMPAN APK BARU") }
+                        } else if (selectedClass != null) {
                             if (selectedMethod != null) {
                                 TextButton(onClick = { selectedMethod = null }) { Text("← KEMBALI KE CLASS") }
                                 Text(".method ${selectedMethod!!.name}${selectedMethod!!.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
