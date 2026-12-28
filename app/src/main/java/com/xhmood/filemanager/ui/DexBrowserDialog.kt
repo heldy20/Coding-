@@ -14,6 +14,7 @@ import com.xhmood.filemanager.util.ApkArchiveEditor
 import com.xhmood.filemanager.util.DexSmaliTool
 import com.xhmood.filemanager.util.DexExplorer
 import com.xhmood.filemanager.util.DexClassInfo
+import com.xhmood.filemanager.util.DexMethodInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,6 +30,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
     var smaliFiles by remember(path) { mutableStateOf<List<File>>(emptyList()) }
     var dexClasses by remember(path) { mutableStateOf<List<DexClassInfo>>(emptyList()) }
     var selectedClass by remember(path) { mutableStateOf<DexClassInfo?>(null) }
+    var selectedMethod by remember(path) { mutableStateOf<DexMethodInfo?>(null) }
     var selectedFile by remember(path) { mutableStateOf<File?>(null) }
     var source by remember(path) { mutableStateOf("") }
     var dirty by remember(path) { mutableStateOf(false) }
@@ -152,16 +154,35 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                     }
                     else -> {
                         if (selectedClass != null) {
-                            TextButton(onClick = { selectedClass = null }) { Text("← KEMBALI KE DAFTAR CLASS") }
-                            Text(selectedClass!!.descriptor, style = MaterialTheme.typography.titleSmall)
-                            Text("FIELD • ${selectedClass!!.fields.size}", style = MaterialTheme.typography.labelMedium)
-                            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                                items(selectedClass!!.fields) { field ->
-                                    Text(".field ${field.name}: ${field.type}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                            if (selectedMethod != null) {
+                                TextButton(onClick = { selectedMethod = null }) { Text("← KEMBALI KE CLASS") }
+                                Text(".method ${selectedMethod!!.name}${selectedMethod!!.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                Text("INSTRUKSI DEX • ${selectedMethod!!.instructions.size}", style = MaterialTheme.typography.labelMedium)
+                                if (selectedMethod!!.instructions.isEmpty()) {
+                                    Text("Method ini tidak memiliki instruksi (abstract/native atau tanpa implementasi).")
+                                } else {
+                                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                                        items(selectedMethod!!.instructions) { instruction ->
+                                            Text(instruction, modifier = Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                        }
+                                    }
                                 }
-                                item { Text("METHOD • ${selectedClass!!.methods.size}", style = MaterialTheme.typography.labelMedium) }
-                                items(selectedClass!!.methods) { method ->
-                                    Text(".method ${method.name}${method.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                            } else {
+                                TextButton(onClick = { selectedClass = null }) { Text("← KEMBALI KE DAFTAR CLASS") }
+                                Text(selectedClass!!.descriptor, style = MaterialTheme.typography.titleSmall)
+                                Text("FIELD • ${selectedClass!!.fields.size}", style = MaterialTheme.typography.labelMedium)
+                                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                                    items(selectedClass!!.fields) { field ->
+                                        Text(".field ${field.name}: ${field.type}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                    }
+                                    item { Text("METHOD • ${selectedClass!!.methods.size}", style = MaterialTheme.typography.labelMedium) }
+                                    items(selectedClass!!.methods) { method ->
+                                        Column(Modifier.fillMaxWidth().clickable { selectedMethod = method }.padding(vertical = 5.dp)) {
+                                            Text(".method ${method.name}${method.descriptor}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                            Text("${method.instructions.size} instruksi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        HorizontalDivider()
+                                    }
                                 }
                             }
                             TextButton(onClick = {
