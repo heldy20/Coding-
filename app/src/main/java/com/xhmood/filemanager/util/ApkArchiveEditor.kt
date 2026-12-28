@@ -238,7 +238,7 @@ object ApkArchiveEditor {
                         if (matchesSource) { foundSource = true; if (targetEntryName == null) continue }
                         val nextName = if (!matchesSource) old.name else if (folderRename) targetEntryName!! + old.name.removePrefix(sourceEntryName!!) else targetEntryName!!
                         require(outputNames.add(nextName)) { "Nama entri tujuan bentrok: $nextName" }
-                        if (matchesSource && nextName == targetEntryName) foundTarget = true
+                        if (matchesSource && (nextName == targetEntryName || folderRename)) foundTarget = true
                         val fresh = ZipEntry(nextName).apply { time = old.time; comment = old.comment }
                         out.putNextEntry(fresh)
                         if (!old.isDirectory) zip.getInputStream(old).use { it.copyTo(out) }
@@ -266,7 +266,10 @@ object ApkArchiveEditor {
                         require(names.add(entry.name)) { "Arsip hasil memiliki nama entri duplikat: ${entry.name}" }
                         if (!entry.isDirectory) verify.getInputStream(entry).use { input -> while (input.read(buffer) != -1) { /* CRC check */ } }
                     }
-                    if (targetEntryName != null) require(targetEntryName in names) { "Entri hasil tidak ditemukan setelah rebuild" }
+                    if (targetEntryName != null) {
+                        val targetExists = if (targetEntryName.endsWith("/")) targetEntryName in names || names.any { it.startsWith(targetEntryName) } else targetEntryName in names
+                        require(targetExists) { "Entri hasil tidak ditemukan setelah rebuild" }
+                    }
                     if (sourceEntryName != null && targetEntryName == null) {
                         val remains = if (sourceEntryName.endsWith("/")) names.any { it.startsWith(sourceEntryName) } else sourceEntryName in names
                         require(!remains) { "Entri yang dihapus masih ada pada hasil" }
