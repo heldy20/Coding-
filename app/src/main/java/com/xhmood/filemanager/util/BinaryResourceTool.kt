@@ -378,7 +378,7 @@ object BinaryResourceTool {
                                 require(!encoded.isError) { encoded.error ?: "Entri style baru tidak valid: $key" }
                                 map.setValue(encoded)
                             } else {
-                                val nameEntry = map.encodeAttrName(key)
+                                map.encodeAttrName(key)
                                     ?: error("Nama enum/flag tidak dikenali sebagai resource attr: $key")
                                 val numeric = replacement.trim().toLongOrNull()
                                     ?: error("Nilai enum/flag baru harus berupa integer desimal")
@@ -474,13 +474,30 @@ object BinaryResourceTool {
             }
             else -> value
         }
-        if (resourceType == "array" || resourceType == "plurals") {
+        if (resourceType in setOf("array", "plurals", "style", "attr")) {
             require(verifiedValue.isNotBlank()) { "Resource kompleks hasil rebuild kosong atau tidak dapat dibaca" }
             val keys = verifiedValue.lineSequence().mapNotNull { line ->
                 val separator = line.indexOf('=')
                 if (separator <= 0) null else line.substring(0, separator)
             }.toList()
             require(keys.size == keys.toSet().size) { "Resource hasil rebuild memiliki kunci duplikat" }
+            val requestedKeys = value.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+                if (line.startsWith("-")) null else {
+                    val normalized = if (line.startsWith("+")) line.substring(1) else line
+                    val separator = normalized.indexOf('=')
+                    if (separator <= 0) null else normalized.substring(0, separator).trim()
+                }
+            }.toSet()
+            if (resourceType != "array") {
+                require(requestedKeys.all { requested -> keys.any { it.equals(requested, true) } }) {
+                    "Sebagian entri yang diminta tidak ditemukan pada hasil rebuild"
+                }
+                val removedKeys = value.lineSequence().filter { it.startsWith("-") }
+                    .map { it.substring(1).trim() }.toSet()
+                require(removedKeys.none { removed -> keys.any { it.equals(removed, true) } }) {
+                    "Entri yang diminta dihapus masih ada pada hasil rebuild"
+                }
+            }
         } else {
             require(verifiedValue == expectedValue) { "Nilai resource hasil rebuild tidak cocok dengan perubahan" }
         }
