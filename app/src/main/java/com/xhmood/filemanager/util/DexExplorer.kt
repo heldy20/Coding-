@@ -11,7 +11,8 @@ data class DexClassInfo(
     val descriptor: String,
     val accessFlags: Int,
     val methods: List<DexMethodInfo>,
-    val fields: List<DexFieldInfo> = emptyList()
+    val fields: List<DexFieldInfo> = emptyList(),
+    val dexEntry: String = ""
 )
 
 /** Reads DEX structures through dexlib2 rather than manually trusting raw offsets. */
@@ -28,12 +29,12 @@ object DexExplorer {
         val result = mutableListOf<DexClassInfo>()
         for (entry in entries) {
             if (result.size >= maxClasses) break
-            result += readDexEntry(path, entry, maxClasses - result.size)
+            result += readDexEntry(path, entry, maxClasses - result.size).map { it.copy(dexEntry = entry) }
         }
         return result
     }
 
-    fun readDexEntry(path: String, entryName: String, maxClasses: Int = 20000): List<DexClassInfo> {
+    fun readDexStrings(path: String, entryName: String, maxStrings: Int = 50000): List<String> {\n        require(entryName.matches(Regex("classes[0-9]*\\\\.dex"))) { "Nama entry DEX tidak valid" }\n        val temp = File.createTempFile("xhmood-strings-", ".dex")\n        try {\n            ZipFile(path).use { zip ->\n                val entry = zip.getEntry(entryName) ?: error("DEX tidak ditemukan: $entryName")\n                require(!entry.isDirectory && entry.size in 112L..(128L * 1024L * 1024L)) { "Ukuran DEX tidak didukung" }\n                zip.getInputStream(entry).use { input -> temp.outputStream().use { output -> input.copyTo(output) } }\n            }\n            val dex = DexFileFactory.loadDexFile(temp, Opcodes.getDefault())\n            return dex.stringReferences.asSequence().map { it.string }.distinct().take(maxStrings).toList()\n        } finally { temp.delete() }\n    }\n\n    fun readDexEntry(path: String, entryName: String, maxClasses: Int = 20000): List<DexClassInfo> {
         require(maxClasses > 0) { "Batas class harus lebih besar dari nol" }
         require(entryName.matches(Regex("classes[0-9]*\\.dex"))) { "Nama entry DEX tidak valid" }
         val result = mutableListOf<DexClassInfo>()
@@ -58,7 +59,7 @@ object DexExplorer {
                             } ?: emptyList()
                         )
                     }
-                    result += DexClassInfo(clazz.type, clazz.accessFlags, methods, fields)
+                    result += DexClassInfo(clazz.type, clazz.accessFlags, methods, fields, entryName)
                 }
             } finally { temp.delete() }
         }
