@@ -1,11 +1,13 @@
 name: Android Debug APK
 on:
-  # Automatic builds are paused until feature-complete validation.
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: contains(github.event.head_commit.message, '[build-now]') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
