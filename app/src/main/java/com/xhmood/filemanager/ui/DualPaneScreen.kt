@@ -1149,6 +1149,10 @@ private fun StringResourceEditorDialog(
                         Text("Array: ubah baris indeks=nilai, tambah elemen dengan +nilai, atau hapus elemen dengan -indeks.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else if (selected!!.type == "plurals") {
                         Text("Plurals: ubah kategori=nilai, tambah dengan +kategori=nilai, atau hapus dengan -kategori. Kategori: zero, one, two, few, many, other.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (selected!!.type == "style") {
+                        Text("Style: ubah nama-atribut=nilai, tambah dengan +nama-atribut=nilai, atau hapus dengan -nama-atribut. Gunakan nama atribut yang dikenali resource table.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (selected!!.type == "attr") {
+                        Text("Attr: ubah nilai pilihan dengan nama=nilai, tambah pilihan enum/flag dengan +nama=integer, atau hapus dengan -nama. Baris format wajib dipertahankan.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 360.dp), label = { Text("Nilai ${selected!!.type}") })
                 } else {
