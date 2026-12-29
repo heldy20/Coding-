@@ -19,6 +19,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -939,11 +941,29 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
         loading = false
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("ISI APK / ARSIP") },
-        text = {
-            Column {
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("☰", style = MaterialTheme.typography.headlineSmall)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text(File(path).name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        Text("Folder: ${entries.count { it.isDirectory }}  File: ${entries.count { !it.isDirectory }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onDismiss, enabled = !operationBusy) { Text("TUTUP") }
+                }
+                HorizontalDivider()
+                Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
                 Text(File(path).name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TextButton(onClick = { folder = folder.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } }, enabled = folder.isNotEmpty()) {
@@ -1032,7 +1052,7 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                 when {
                     loading -> Text("Membaca isi arsip…")
                     error != null -> Text(error ?: "Kesalahan")
-                    else -> LazyColumn(Modifier.heightIn(max = 430.dp)) {
+                    else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(rows, key = { it.entryPath }) { row ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Checkbox(
@@ -1046,9 +1066,25 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                                     onClick = { if (row.isDirectory) folder = row.entryPath else onOpenEntry(row.entryPath) },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text((if (row.isDirectory) "📁 " else "📄 ") + row.name, style = MaterialTheme.typography.bodySmall)
-                                        Text(if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size) + " • Ketuk untuk membuka", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        val ext = row.name.substringAfterLast('.', "").lowercase()
+                                        val glyph = when {
+                                            row.isDirectory -> "📁"
+                                            ext == "dex" -> "▤"
+                                            ext == "xml" -> "▧"
+                                            ext == "apk" -> "◉"
+                                            ext in listOf("png", "jpg", "jpeg", "webp") -> "▣"
+                                            else -> "▤"
+                                        }
+                                        Text(glyph, style = MaterialTheme.typography.headlineSmall)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(row.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(if (row.isDirectory) "Folder" else FileSizeFormatter.format(row.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                                 TextButton(onClick = { actionEntry = row; renameValue = row.name; transferDestination = row.entryPath; operationError = null; showEntryInfo = false }) { Text("⋮") }
@@ -1057,10 +1093,10 @@ private fun ArchiveBrowserDialog(path: String, onDismiss: () -> Unit, onModified
                         }
                     }
                 }
+                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss, enabled = !operationBusy) { Text("TUTUP") } }
-    )
+        }
+    }
     actionEntry?.let { selectedEntry ->
         AlertDialog(
             onDismissRequest = { if (!operationBusy) actionEntry = null },
