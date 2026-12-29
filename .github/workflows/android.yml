@@ -1,4 +1,4 @@
-name: Android Debug APK # [build-now] retry2
+name: Android Debug APK # [build-now] auto-class-list
 on:
   push:
     branches: [main]
