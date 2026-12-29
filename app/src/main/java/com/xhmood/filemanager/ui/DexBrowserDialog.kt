@@ -41,7 +41,7 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
             withContext(Dispatchers.IO) {
                 ZipFile(path).use { zip ->
                     zip.entries().asSequence()
-                        .filter { !it.isDirectory && it.name.matches(Regex("classes[0-9]*\\\\.dex")) }
+                        .filter { !it.isDirectory && it.name.matches(Regex("classes[0-9]*\\.dex")) }
                         .map { it.name }
                         .sortedWith(compareBy<String> {
                             if (it == "classes.dex") 0
