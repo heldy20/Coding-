@@ -82,6 +82,8 @@ fun DualPaneScreen() {
     var archiveEntryName by remember { mutableStateOf<String?>(null) }
     var dexStringsPath by remember { mutableStateOf<String?>(null) }
     var dexBrowserPath by remember { mutableStateOf<String?>(null) }
+    var dexOpenWithPath by remember { mutableStateOf<String?>(null) }
+    var dexOpenWithEntry by remember { mutableStateOf<String?>(null) }
     var resultTitle by remember { mutableStateOf<String?>(null) }
     var resultText by remember { mutableStateOf("") }
     var signingApkPath by remember { mutableStateOf<String?>(null) }
@@ -578,8 +580,8 @@ fun DualPaneScreen() {
             onModified = { output -> archivePath = null; signingApkPath = output.absolutePath },
             onOpenEntry = { entry ->
                 if (entry.matches(Regex("classes[0-9]*\\.dex"))) {
-                    archivePath = null
-                    dexBrowserPath = path
+                    dexOpenWithPath = path
+                    dexOpenWithEntry = entry
                 } else {
                     archiveEntryName = entry
                 }
@@ -608,6 +610,70 @@ fun DualPaneScreen() {
 
     dexBrowserPath?.let { path ->
         DexBrowserDialog(path = path, onDismiss = { dexBrowserPath = null }, onModified = { output -> dexBrowserPath = null; signingApkPath = output.absolutePath })
+    }
+
+    if (dexOpenWithPath != null && dexOpenWithEntry != null) {
+        val sourceApk = dexOpenWithPath!!
+        val dexEntry = dexOpenWithEntry!!
+        AlertDialog(
+            onDismissRequest = { dexOpenWithPath = null; dexOpenWithEntry = null },
+            title = {
+                Column {
+                    Text("Buka dengan…")
+                    Text(dexEntry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            text = {
+                Column(Modifier.heightIn(max = 520.dp)) {
+                    DexOpenWithItem("Editor Dex plus", "Penjelajah package, class, method, field dan editor Smali", true) {
+                        dexOpenWithPath = null
+                        dexOpenWithEntry = null
+                        dexBrowserPath = sourceApk
+                    }
+                    DexOpenWithItem("Editor Dex", "Buka penjelajah dan editor DEX", true) {
+                        dexOpenWithPath = null
+                        dexOpenWithEntry = null
+                        dexBrowserPath = sourceApk
+                    }
+                    DexOpenWithItem("Perbaiki file dex", "Belum tersedia pada build ini", false) {}
+                    DexOpenWithItem("Properti Dex", "Informasi ukuran dan atribut entri DEX", true) {
+                        scope.launch {
+                            val info = withContext(Dispatchers.IO) {
+                                java.util.zip.ZipFile(sourceApk).use { zip ->
+                                    val item = zip.getEntry(dexEntry) ?: error("Entri DEX tidak ditemukan")
+                                    listOf(
+                                        "Nama: " + item.name,
+                                        "Ukuran: " + FileSizeFormatter.format(item.size),
+                                        "Ukuran terkompresi: " + FileSizeFormatter.format(item.compressedSize),
+                                        "CRC: " + item.crc
+                                    ).joinToString("
+")
+                                }
+                            }
+                            resultTitle = "Properti DEX"
+                            resultText = info
+                            dexOpenWithPath = null
+                            dexOpenWithEntry = null
+                        }
+                    }
+                    DexOpenWithItem("Dex2Jar", "Belum tersedia pada build ini", false) {}
+                    DexOpenWithItem("Dex2Smali", "Buka DEX melalui workspace Smali", true) {
+                        dexOpenWithPath = null
+                        dexOpenWithEntry = null
+                        dexBrowserPath = sourceApk
+                    }
+                    DexOpenWithItem("Dekripsi string dex", "Gunakan pencari string DEX", true) {
+                        dexOpenWithPath = null
+                        dexOpenWithEntry = null
+                        dexStringsPath = sourceApk
+                    }
+                    DexOpenWithItem("Modus terjemahan", "Belum tersedia pada build ini", false) {}
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { dexOpenWithPath = null; dexOpenWithEntry = null }) { Text("BATAL") }
+            }
+        )
     }
 
     signingApkPath?.let { unsignedPath ->
@@ -745,6 +811,17 @@ private fun FilePane(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 0.5.dp)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun DexOpenWithItem(title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
