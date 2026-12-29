@@ -1,4 +1,4 @@
-name: Android Debug APK # [build-now] auto-class-list
+name: Android Debug APK # [build-now] auto-class-list2
 on:
   push:
     branches: [main]
