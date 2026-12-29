@@ -29,7 +29,6 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
     var smaliFiles by remember(path) { mutableStateOf<List<File>>(emptyList()) }
     var selectedFile by remember(path) { mutableStateOf<File?>(null) }
     var source by remember(path) { mutableStateOf("") }
-    var query by remember(path) { mutableStateOf("") }
     var dirty by remember(path) { mutableStateOf(false) }
     var loading by remember(path) { mutableStateOf(true) }
     var busy by remember(path) { mutableStateOf(false) }
@@ -149,20 +148,13 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                             if (dirty) error = "Simpan perubahan sebelum kembali."
                             else { selectedDex = null; workspace = null; smaliRoot = null; smaliFiles = emptyList(); message = null; error = null }
                         }, enabled = !busy) { Text("← SEMUA DEX") }
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("Cari nama class") }
+                        Text(
+                            "SEMUA CLASS • ${smaliFiles.size} file",
+                            style = MaterialTheme.typography.labelMedium
                         )
-                        Text("CLASS SMALI • ${smaliFiles.size} file", style = MaterialTheme.typography.labelMedium)
                         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                             val root = smaliRoot
-                            val filtered = smaliFiles.filter {
-                                query.isBlank() || (root?.let { base -> it.relativeTo(base).invariantSeparatorsPath } ?: it.name).contains(query, true)
-                            }
-                            items(filtered, key = { it.absolutePath }) { file ->
+                            items(smaliFiles, key = { it.absolutePath }) { file ->
                                 val label = root?.let { file.relativeTo(it).invariantSeparatorsPath } ?: file.name
                                 Column(Modifier.fillMaxWidth().clickable(enabled = !busy) { openSmaliFile(file) }.padding(vertical = 9.dp)) {
                                     Text(label, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
@@ -219,7 +211,19 @@ fun DexBrowserDialog(path: String, onDismiss: () -> Unit, onModified: (File) -> 
                     }
                 }
 
-                if (busy) Text("Menyiapkan editor DEX…", style = MaterialTheme.typography.labelSmall)
+                if (busy) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(
+                            if (selectedDex != null) "Membaca seluruh class DEX. Daftar akan muncul otomatis…" else "Menyiapkan editor DEX…",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
                 message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                 if (error != null && dexEntries.isNotEmpty()) {
                     Text(error ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
