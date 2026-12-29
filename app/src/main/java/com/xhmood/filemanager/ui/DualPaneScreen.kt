@@ -646,8 +646,7 @@ fun DualPaneScreen() {
                                         "Ukuran: " + FileSizeFormatter.format(item.size),
                                         "Ukuran terkompresi: " + FileSizeFormatter.format(item.compressedSize),
                                         "CRC: " + item.crc
-                                    ).joinToString("
-")
+                                    ).joinToString("\n")
                                 }
                             }
                             resultTitle = "Properti DEX"
